@@ -1,6 +1,6 @@
 import { McpClient, McpClientError } from '../mcp/mcp.client';
 import type { PluginToolDefinition } from '../types/plugin-tool';
-import type { ToolExecutor } from './tool-executor.interface';
+import { ToolExecutionError, type ToolExecutor } from './tool-executor.interface';
 
 /**
  * 远程 MCP 工具执行器：每个工具对应一个 {@link McpClient} 连接配置，
@@ -19,10 +19,9 @@ export class McpExecutor implements ToolExecutor {
     try {
       return await this.client.callTool(this.definition.name, args);
     } catch (err) {
-      if (err instanceof McpClientError) {
-        throw err;
-      }
-      throw new McpClientError(`调用远端工具失败：${(err as Error).message}`);
+      // 远端工具失败属于工具业务错误，统一映射为 TOOL_EXEC_ERROR，而不是执行服务 500。
+      const message = err instanceof McpClientError ? err.message : `调用远端工具失败：${(err as Error).message}`;
+      throw new ToolExecutionError(message);
     }
   }
 }

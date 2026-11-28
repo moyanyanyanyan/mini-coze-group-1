@@ -6,7 +6,7 @@ import type { LoopNodeData } from '../../types/workflow';
 interface Props {
   data: LoopNodeData;
   nodeId: string;
-  bodyCandidates: { ref: string }[];
+  bodyCandidates: { ref: string; type: string }[];
   onChange: (data: LoopNodeData) => void;
   onEditBody?: (loopId: string) => void;
 }
@@ -152,11 +152,16 @@ export function LoopPanel({ data, nodeId, bodyCandidates, onChange, onEditBody }
                 }}
               >
                 <option value="">选择循环体字段</option>
-                {bodyCandidates.map((c) => (
-                  <option key={c.ref} value={c.ref}>
-                    {c.ref}
-                  </option>
-                ))}
+                {bodyCandidates
+                  .filter(
+                    (c) =>
+                      c.type === o.type.replace(/^array</, '').replace(/>$/, ''),
+                  )
+                  .map((c) => (
+                    <option key={c.ref} value={c.ref}>
+                      {c.ref}
+                    </option>
+                  ))}
               </select>
               <button
                 className="wf-icon-btn wf-btn-danger"

@@ -17,6 +17,7 @@ export interface UpstreamField {
 export interface LoopContext {
   loopId: string;
   mode: 'array' | 'count';
+  items?: string;
   externalNodes: Node[];
 }
 
@@ -30,6 +31,18 @@ export function getNodeOutputs(node: Pick<Node, 'type' | 'data'>): Array<{ name:
     return d.outputs && d.outputs.length > 0
       ? d.outputs
       : [{ name: 'text', type: 'string' }];
+  }
+  if (node.type === 'knowledge') {
+    return [
+      { name: 'context', type: 'string' },
+      { name: 'hasHit', type: 'boolean' },
+      { name: 'hitCount', type: 'number' },
+      { name: 'documentIds', type: 'array<string>' },
+      { name: 'chunkIds', type: 'array<string>' },
+    ];
+  }
+  if (node.type === 'plugin') {
+    return [{ name: 'text', type: 'string' }];
   }
   if (node.type === 'condition') {
     return [{ name: 'branch', type: 'string' }];
@@ -52,6 +65,10 @@ export function getNodeLabel(node: Node): string {
     ? '条件'
     : node.type === 'loop'
     ? '循环'
+    : node.type === 'knowledge'
+    ? '知识库检索'
+    : node.type === 'plugin'
+    ? '插件'
     : '结束';
 }
 
@@ -105,6 +122,7 @@ export function getUpstreamFields(
   if (!loopContext) return base;
 
   const external = nodesToFields(loopContext.externalNodes);
+  const itemSource = external.find((field) => field.ref === loopContext.items);
 
   const extra: UpstreamField[] = [
     {
@@ -121,7 +139,7 @@ export function getUpstreamFields(
       nodeId: loopContext.loopId,
       field: 'item',
       nodeLabel: '循环',
-      type: 'string',
+      type: itemSource?.type?.replace(/^array</, '').replace(/>$/, '') || 'string',
     });
   }
   return [...base, ...external, ...extra];

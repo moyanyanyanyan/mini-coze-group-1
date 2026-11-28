@@ -23,9 +23,16 @@ class StepLimitExceeded(Exception):
 class Stop(Exception):
     """节点失败后终止执行；node_id 为当前图中失败的节点。"""
 
-    def __init__(self, node_id):
+    def __init__(self, node_id, error=None):
         super().__init__(node_id)
         self.node_id = node_id
+        self.error = error
+
+
+class KnowledgeNodeError(Exception):
+    def __init__(self, code):
+        super().__init__(code)
+        self.code = code
 
 
 def resolve(ref, outputs):
@@ -123,6 +130,70 @@ class LlmExecutor:
         )
 
 
+class KnowledgeExecutor:
+    """通过 Runtime 适配器检索知识库，命中片段转换为固定输出。"""
+
+    async def execute(self, data, values, outputs, runtime):
+        query = (
+            resolve(data["query"], outputs)
+            if data.get("queryMode", "reference") == "reference"
+            else data["query"]
+        )
+        if not isinstance(query, str) or not query.strip():
+            raise KnowledgeNodeError("KNOWLEDGE_QUERY_EMPTY")
+        result = await runtime.search_knowledge(
+            query=query.strip(),
+            knowledge_base_ids=data["knowledgeBaseIds"],
+            top_k=data.get("topK", 5),
+            min_score=data.get("minScore", 0.3),
+            node_id=getattr(runtime, "node_id", None),
+        )
+        hits = result["hits"]
+        if result["status"] == "NO_HIT":
+            hits = []
+        context = "\n\n".join(
+            f"[{hit.get('documentTitle', '模拟文档')}] {hit['content']}"
+            for hit in hits
+        )
+        return {
+            "context": context,
+            "hasHit": bool(hits),
+            "hitCount": len(hits),
+            "documentIds": list(dict.fromkeys(hit["documentId"] for hit in hits)),
+            "chunkIds": [hit["chunkId"] for hit in hits],
+        }
+
+
+class PluginExecutor:
+    """解析工具入参，经插件服务执行；原始输出保留在节点记录，下游通过 text 引用。"""
+
+    async def execute(self, data, values, outputs, runtime):
+        result = await runtime.call_tool(
+            plugin_id=data["pluginId"],
+            tool_name=data["toolName"],
+            arguments=plugin_arguments(data, outputs),
+            node_id=getattr(runtime, "node_id", None),
+        )
+        return {
+            "text": result if isinstance(result, str) else json.dumps(result, ensure_ascii=False),
+            "result": result,
+        }
+
+
+def plugin_arguments(data, outputs):
+    """引用值保留原始类型；引用到的可选输入缺失时不传该参数，交给工具 Schema 判断。"""
+    arguments = {}
+    for name, entry in data.get("inputs", {}).items():
+        value = (
+            resolve(entry["value"], outputs)
+            if entry["mode"] == "reference"
+            else entry["value"]
+        )
+        if value is not None:
+            arguments[name] = value
+    return arguments
+
+
 class EndExecutor:
     """根据 valueFrom 将上游输出映射为最终输出字段。"""
 
@@ -133,12 +204,31 @@ class EndExecutor:
         }
 
 
-EXECUTORS = {"start": StartExecutor(), "llm": LlmExecutor(), "end": EndExecutor()}
+EXECUTORS = {
+    "start": StartExecutor(),
+    "llm": LlmExecutor(),
+    "knowledge": KnowledgeExecutor(),
+    "plugin": PluginExecutor(),
+    "end": EndExecutor(),
+}
 ERRORS = {
     "LLM_TIMEOUT": "模型调用超时",
     "REFERENCE_NOT_EXECUTED": "引用的节点未执行",
     "WORKFLOW_STEP_LIMIT_EXCEEDED": "超过单次运行节点执行上限",
     "WORKFLOW_TIMEOUT": "工作流运行超时",
+    "KNOWLEDGE_QUERY_EMPTY": "知识库查询内容为空",
+    "KNOWLEDGE_UNAVAILABLE": "知识库检索服务不可用",
+    "KNOWLEDGE_PROTOCOL_ERROR": "知识库检索结果格式错误",
+    "KNOWLEDGE_TIMEOUT": "知识库检索超时",
+    "KNOWLEDGE_NOT_CONFIGURED": "知识库服务凭证未配置",
+    "KNOWLEDGE_UNAUTHORIZED": "知识库服务拒绝了内部凭证",
+    "KNOWLEDGE_FORBIDDEN": "无权访问所选知识库",
+    "PLUGIN_TOOL_NOT_FOUND": "插件工具不存在或已停用",
+    "PLUGIN_INVALID_ARGUMENTS": "插件工具参数不合法",
+    "PLUGIN_EXECUTION_FAILED": "插件工具执行失败",
+    "PLUGIN_TIMEOUT": "插件工具执行超时",
+    "PLUGIN_RESULT_TOO_LARGE": "插件工具返回结果超过长度限制",
+    "PLUGIN_UNAVAILABLE": "插件服务不可用",
 }
 
 
@@ -220,6 +310,26 @@ async def run_node(node, run, outputs, previous, parent, iteration):
             }
         elif kind == "llm":
             record["input"] = dict(previous or {})
+        elif kind == "knowledge":
+            record["input"] = {
+                "query": preview(
+                    resolve(data["query"], outputs)
+                    if data.get("queryMode", "reference") == "reference"
+                    else data.get("query")
+                ),
+                "knowledgeBaseIds": data.get("knowledgeBaseIds", []),
+                "topK": data.get("topK", 5),
+                "minScore": data.get("minScore", 0.3),
+            }
+        elif kind == "plugin":
+            record["input"] = {
+                "pluginId": data["pluginId"],
+                "toolName": data["toolName"],
+                "arguments": {
+                    name: preview(value)
+                    for name, value in plugin_arguments(data, outputs).items()
+                },
+            }
         if kind == "condition":
             branch, checked = evaluate(data, outputs)
             record["input"], output = {"conditions": checked}, {"branch": branch}
@@ -232,13 +342,17 @@ async def run_node(node, run, outputs, previous, parent, iteration):
                 record["input"] = {"count": data["count"]}
             output = await run_loop(node, run, outputs, items)
         else:
+            run.runtime.node_id = nid
             output = await asyncio.wait_for(
                 EXECUTORS[kind].execute(data, run.values, outputs, run.runtime),
                 run.deadline - started,
             )
-    except Stop:
-        # 循环体内节点已记录自身错误，循环节点只标记为失败。
-        record["error"] = dict(code="NODE_EXECUTION_FAILED", message="循环体执行失败")
+    except Stop as stop:
+        # 循环体内节点已记录自身错误，循环节点沿用其错误码，便于定位失败原因。
+        record["error"] = dict(
+            code=(stop.error or {}).get("code", "NODE_EXECUTION_FAILED"),
+            message="循环体执行失败：" + (stop.error or {}).get("message", "节点执行失败"),
+        )
     except Exception as exc:
         if isinstance(exc, ReferenceNotExecuted):
             code = "REFERENCE_NOT_EXECUTED"
@@ -248,8 +362,15 @@ async def run_node(node, run, outputs, previous, parent, iteration):
             code = (
                 "WORKFLOW_TIMEOUT" if time.monotonic() >= run.deadline else "LLM_TIMEOUT"
             )
+            if kind in ("knowledge", "plugin") and time.monotonic() < run.deadline:
+                code = kind.upper() + "_TIMEOUT"
         elif kind == "llm":
             code = "LLM_UNAVAILABLE"
+        elif kind == "knowledge":
+            code = getattr(exc, "code", "KNOWLEDGE_UNAVAILABLE")
+        elif kind == "plugin":
+            code = getattr(exc, "code", "")
+            code = code if code in ERRORS and code.startswith("PLUGIN_") else "PLUGIN_UNAVAILABLE"
         else:
             code = "NODE_EXECUTION_FAILED"
         # Never expose provider exception text (it may contain credentials).
@@ -259,7 +380,7 @@ async def run_node(node, run, outputs, previous, parent, iteration):
     record["durationMs"] = int((time.monotonic() - started) * 1000)
     run.results.append(record)
     if record["error"]:
-        raise Stop(nid)
+        raise Stop(nid, record["error"])
     return output
 
 
@@ -274,9 +395,10 @@ async def execute(definition, values, runtime, timeout=None):
     try:
         await run_graph(nodes, definition["edges"], start["id"], run, outputs)
     except Stop as stop:
-        failure = dict(
-            code="NODE_EXECUTION_FAILED", message="节点执行失败", nodeId=stop.node_id
-        )
+        failure = {
+            **(stop.error or {"code": "NODE_EXECUTION_FAILED", "message": "节点执行失败"}),
+            "nodeId": stop.node_id,
+        }
     for node in nodes:
         if node["id"] not in outputs and not any(
             r["nodeId"] == node["id"] for r in run.results

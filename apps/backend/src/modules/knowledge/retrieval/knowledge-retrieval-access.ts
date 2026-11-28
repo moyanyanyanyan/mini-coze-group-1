@@ -35,4 +35,26 @@ export class KnowledgeRetrievalAccess {
     }
     return allowed;
   }
+
+  /**
+   * 工作流检索：不依赖 Agent 绑定，按运行者与工作流所属 workspace 校验。
+   * 个人 workspace 的 ID 等于用户 ID；不存在、跨 workspace 或已停用的库直接拒绝，不伪装成无命中。
+   */
+  async workflowAllowedIds(actorId: string, workspaceId: string, knowledgeBaseIds: string[]): Promise<string[]> {
+    const actor = await this.prisma.user.findUnique({ where: { id: actorId }, select: { id: true } });
+    if (!actor) {throw new UnauthorizedException('用户身份无效');}
+    if (workspaceId !== actorId) {throw new ForbiddenException('工作流不属于当前用户的 workspace');}
+
+    const bases = await this.prisma.knowledgeBase.findMany({
+      where: { id: { in: knowledgeBaseIds } },
+      select: { id: true, status: true, workspaceId: true },
+    });
+    const byId = new Map(bases.map((base) => [base.id, base]));
+    for (const id of knowledgeBaseIds) {
+      const base = byId.get(id);
+      if (!base || base.workspaceId !== workspaceId) {throw new ForbiddenException('知识库不存在或不可访问');}
+      if (base.status !== 'ACTIVE') {throw new ForbiddenException('知识库已停用');}
+    }
+    return knowledgeBaseIds;
+  }
 }

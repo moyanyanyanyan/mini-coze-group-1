@@ -1,17 +1,22 @@
 // src/features/workflow-editor/utils/frontend-validate.ts
 import type { Node, Edge } from '@xyflow/react';
-import type { StartNodeData, LlmNodeData, EndNodeData } from '../types/workflow';
-import type { ValidationError } from '@minicoze/ui/workflow-editor';
+import type { StartNodeData, LlmNodeData, EndNodeData, KnowledgeNodeData, PluginNodeData } from '../types/workflow';
+import type { PluginToolOption, ValidationError } from '@minicoze/ui/workflow-editor';
+
+const REF = /^[A-Za-z0-9_-]+\.[A-Za-z_][A-Za-z0-9_]*$/;
 
 export function frontendValidate(
   nodes: Node[],
   edges: Edge[],
+  pluginTools: PluginToolOption[] = [],
 ): ValidationError[] {
   const errors: ValidationError[] = [];
 
   const starts = nodes.filter((n) => n.type === 'start');
   const ends = nodes.filter((n) => n.type === 'end');
   const llms = nodes.filter((n) => n.type === 'llm');
+  const knowledgeNodes = nodes.filter((n) => n.type === 'knowledge');
+  const pluginNodes = nodes.filter((n) => n.type === 'plugin');
 
   if (starts.length === 0) {
     errors.push({
@@ -71,6 +76,88 @@ export function frontendValidate(
         field: 'data.userPromptTemplate',
       });
     }
+  });
+
+  knowledgeNodes.forEach((n) => {
+    const data = n.data as unknown as KnowledgeNodeData;
+    if (!data.query || !data.query.trim()) {
+      errors.push({
+        code: 'KNOWLEDGE_QUERY_REQUIRED',
+        message: '知识库节点查询内容不能为空',
+        nodeId: n.id,
+        field: 'data.query',
+      });
+    } else if (
+      (data.queryMode || 'reference') === 'reference'
+      && !REF.test(data.query)
+    ) {
+      errors.push({
+        code: 'INVALID_REFERENCE',
+        message: '知识库节点查询必须引用合法的上游变量',
+        nodeId: n.id,
+        field: 'data.query',
+      });
+    }
+    if (!data.knowledgeBaseIds || data.knowledgeBaseIds.length === 0) {
+      errors.push({
+        code: 'KNOWLEDGE_BASES_REQUIRED',
+        message: '知识库节点至少选择一个知识库',
+        nodeId: n.id,
+        field: 'data.knowledgeBaseIds',
+      });
+    }
+    if (data.topK !== undefined && !(Number.isInteger(data.topK) && data.topK >= 1 && data.topK <= 5)) {
+      errors.push({
+        code: 'KNOWLEDGE_TOP_K_OUT_OF_RANGE',
+        message: '最大召回数必须是 1～5 的整数',
+        nodeId: n.id,
+        field: 'data.topK',
+      });
+    }
+    if (data.minScore !== undefined && !(data.minScore >= 0 && data.minScore <= 1)) {
+      errors.push({
+        code: 'KNOWLEDGE_MIN_SCORE_OUT_OF_RANGE',
+        message: '最小匹配度必须在 0～1 之间',
+        nodeId: n.id,
+        field: 'data.minScore',
+      });
+    }
+  });
+
+  pluginNodes.forEach((n) => {
+    const data = n.data as unknown as PluginNodeData;
+    const tool = pluginTools.find((item) => item.name === data.toolName);
+    if (!data.toolName) {
+      errors.push({
+        code: 'PLUGIN_TOOL_REQUIRED',
+        message: '插件节点需要选择工具',
+        nodeId: n.id,
+        field: 'data.toolName',
+      });
+      return;
+    }
+    // 目录未加载成功时不报“工具不存在”，交给后端执行时判断。
+    if (!tool) {
+      if (pluginTools.length > 0) {
+        errors.push({
+          code: 'PLUGIN_TOOL_NOT_FOUND',
+          message: `插件工具「${data.toolName}」不存在或已停用`,
+          nodeId: n.id,
+          field: 'data.toolName',
+        });
+      }
+      return;
+    }
+    (tool.parameters.required ?? []).forEach((name) => {
+      if (!data.inputs?.[name]) {
+        errors.push({
+          code: 'PLUGIN_INPUT_REQUIRED',
+          message: `插件参数「${name}」为必填`,
+          nodeId: n.id,
+          field: `data.inputs.${name}`,
+        });
+      }
+    });
   });
 
   // End 节点输出

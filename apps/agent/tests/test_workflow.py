@@ -103,6 +103,123 @@ def test_execution(definition):
     assert len(result["nodeResults"]) == 3
 
 
+def test_knowledge_node_execution():
+    definition = {
+        "version": "1.0",
+        "nodes": [
+            {
+                "id": "start",
+                "type": "start",
+                "position": {"x": 0, "y": 0},
+                "data": {"inputs": [{"name": "query", "type": "string", "required": True}]},
+            },
+            {
+                "id": "knowledge",
+                "type": "knowledge",
+                "position": {"x": 100, "y": 0},
+                "data": {
+                    "query": "start.query",
+                    "queryMode": "reference",
+                    "knowledgeBaseIds": ["mock-kb"],
+                    "topK": 5,
+                    "minScore": 0.3,
+                },
+            },
+            {
+                "id": "end",
+                "type": "end",
+                "position": {"x": 200, "y": 0},
+                "data": {
+                    "outputs": [
+                        {"name": "context", "type": "string", "valueFrom": ["knowledge.context"]},
+                        {"name": "hasHit", "type": "boolean", "valueFrom": ["knowledge.hasHit"]},
+                    ]
+                },
+            },
+        ],
+        "edges": [
+            {"id": "e1", "source": "start", "target": "knowledge"},
+            {"id": "e2", "source": "knowledge", "target": "end"},
+        ],
+    }
+
+    async def retrieve(**kwargs):
+        assert kwargs["query"] == "退款条件"
+        return {
+            "status": "HIT",
+            "hits": [{
+                "knowledgeBaseId": "mock-kb",
+                "documentId": "doc",
+                "chunkId": "chunk",
+                "documentTitle": "退款规则",
+                "content": "满足条件即可退款",
+                "score": 0.86,
+            }],
+        }
+
+    assert validate(definition)["valid"]
+    result = asyncio.run(
+        execute(definition, {"query": "退款条件"}, RuntimeAdapter(retrieve=retrieve))
+    )
+    assert result["status"] == "SUCCEEDED"
+    assert result["output"] == {"context": "[退款规则] 满足条件即可退款", "hasHit": True}
+    assert result["nodeResults"][1]["output"]["hitCount"] == 1
+
+
+def test_knowledge_node_no_hit_is_success():
+    definition = {
+        "version": "1.0",
+        "nodes": [
+            {"id": "start", "type": "start", "position": {"x": 0, "y": 0},
+             "data": {"inputs": [{"name": "query", "type": "string", "required": True}]}},
+            {"id": "knowledge", "type": "knowledge", "position": {"x": 100, "y": 0},
+             "data": {"query": "start.query", "knowledgeBaseIds": ["mock-kb"]}},
+            {"id": "end", "type": "end", "position": {"x": 200, "y": 0},
+             "data": {"outputs": [{"name": "hit", "type": "boolean", "valueFrom": ["knowledge.hasHit"]}]}},
+        ],
+        "edges": [
+            {"id": "e1", "source": "start", "target": "knowledge"},
+            {"id": "e2", "source": "knowledge", "target": "end"},
+        ],
+    }
+
+    async def retrieve(**kwargs):
+        return {"status": "NO_HIT", "hits": []}
+
+    result = asyncio.run(
+        execute(definition, {"query": "无命中"}, RuntimeAdapter(retrieve=retrieve))
+    )
+    assert result["status"] == "SUCCEEDED"
+    assert result["output"] == {"hit": False}
+
+
+def test_knowledge_node_failure_is_explicit():
+    definition = {
+        "version": "1.0",
+        "nodes": [
+            {"id": "start", "type": "start", "position": {"x": 0, "y": 0},
+             "data": {"inputs": [{"name": "query", "type": "string", "required": True}]}},
+            {"id": "knowledge", "type": "knowledge", "position": {"x": 100, "y": 0},
+             "data": {"query": "start.query", "knowledgeBaseIds": ["mock-kb"]}},
+            {"id": "end", "type": "end", "position": {"x": 200, "y": 0},
+             "data": {"outputs": [{"name": "hit", "type": "boolean", "valueFrom": ["knowledge.hasHit"]}]}},
+        ],
+        "edges": [
+            {"id": "e1", "source": "start", "target": "knowledge"},
+            {"id": "e2", "source": "knowledge", "target": "end"},
+        ],
+    }
+
+    async def retrieve(**kwargs):
+        raise RuntimeError("provider down")
+
+    result = asyncio.run(
+        execute(definition, {"query": "hello"}, RuntimeAdapter(retrieve=retrieve))
+    )
+    assert result["status"] == "FAILED"
+    assert result["nodeResults"][1]["error"]["code"] == "KNOWLEDGE_UNAVAILABLE"
+
+
 @pytest.mark.parametrize(
     "failure,code",
     [(TimeoutError(), "LLM_TIMEOUT"), (RuntimeError("secret-key"), "LLM_UNAVAILABLE")],
@@ -209,3 +326,316 @@ def test_runtime_errors_map_to_node_codes(definition, monkeypatch, error, code):
         )
     )
     assert result["nodeResults"][1]["error"]["code"] == code
+
+
+def plugin_definition(inputs=None, body=False):
+    """start(query, amount) → plugin → end；body=True 时把插件节点放进循环体。"""
+    plugin = {
+        "id": "plugin",
+        "type": "plugin",
+        "position": {"x": 100, "y": 0},
+        "data": {
+            "pluginId": "plugin_calculator",
+            "toolName": "calculate_percentage",
+            "inputs": inputs if inputs is not None else {
+                "value": {"mode": "reference", "value": "start.amount"},
+                "percentage": {"mode": "literal", "value": 85},
+            },
+        },
+    }
+    start = {
+        "id": "start", "type": "start", "position": {"x": 0, "y": 0},
+        "data": {"inputs": [
+            {"name": "query", "type": "string", "required": True},
+            {"name": "amount", "type": "number", "required": False},
+        ]},
+    }
+    if not body:
+        return {
+            "version": "1.0",
+            "nodes": [start, plugin, {
+                "id": "end", "type": "end", "position": {"x": 200, "y": 0},
+                "data": {"outputs": [{"name": "text", "type": "string", "valueFrom": "plugin.text"}]},
+            }],
+            "edges": [
+                {"id": "e1", "source": "start", "target": "plugin"},
+                {"id": "e2", "source": "plugin", "target": "end"},
+            ],
+        }
+    loop = {
+        "id": "loop", "type": "loop", "position": {"x": 100, "y": 0},
+        "data": {
+            "mode": "count", "count": 2,
+            "body": {"nodes": [plugin], "edges": []},
+            "outputs": [{"name": "texts", "type": "array<string>", "valueFrom": "plugin.text"}],
+        },
+    }
+    return {
+        "version": "1.0",
+        "nodes": [start, loop, {
+            "id": "end", "type": "end", "position": {"x": 200, "y": 0},
+            "data": {"outputs": [{"name": "texts", "type": "array<string>", "valueFrom": "loop.texts"}]},
+        }],
+        "edges": [
+            {"id": "e1", "source": "start", "target": "loop"},
+            {"id": "e2", "source": "loop", "target": "end"},
+        ],
+    }
+
+
+def test_plugin_node_execution():
+    calls = []
+
+    async def call_tool(**kwargs):
+        calls.append(kwargs)
+        return {"status": "succeeded", "output": {"result": 108.8}}
+
+    definition = plugin_definition()
+    assert validate(definition) == {"valid": True, "errors": []}
+    context = {"actorId": "u1", "workflowId": "w1", "runId": "r1"}
+    result = asyncio.run(execute(
+        definition, {"query": "折扣", "amount": 128},
+        RuntimeAdapter(context=context, call_tool=call_tool),
+    ))
+    assert result["status"] == "SUCCEEDED"
+    assert result["output"] == {"text": '{"result": 108.8}'}
+    # 引用值保留数字类型，原样传给插件服务。
+    assert calls[0]["arguments"] == {"value": 128, "percentage": 85}
+    assert calls[0]["tool_name"] == "calculate_percentage"
+    assert calls[0]["node_id"] == "plugin"
+    assert calls[0]["context"] == context
+    record = result["nodeResults"][1]
+    assert record["input"]["arguments"] == {"value": 128, "percentage": 85}
+    assert record["output"]["result"] == {"result": 108.8}
+
+
+def test_plugin_optional_reference_is_omitted():
+    async def call_tool(**kwargs):
+        return {"status": "succeeded", "output": kwargs["arguments"]}
+
+    result = asyncio.run(execute(
+        plugin_definition(), {"query": "q"}, RuntimeAdapter(call_tool=call_tool)
+    ))
+    assert result["nodeResults"][1]["output"]["result"] == {"percentage": 85}
+
+
+@pytest.mark.parametrize(
+    "inputs,code",
+    [
+        ({"value": {"mode": "reference", "value": "missing.field"}}, "INVALID_REFERENCE"),
+        ({"value": {"mode": "reference", "value": "broken"}}, "INVALID_REFERENCE"),
+        ({"value": {"mode": "literal", "value": [1]}}, "PLUGIN_INPUT_INVALID"),
+        ({"value": {"mode": "other", "value": 1}}, "PLUGIN_INPUT_INVALID"),
+        ({"bad-name": {"mode": "literal", "value": 1}}, "PLUGIN_INPUT_INVALID"),
+        ([], "PLUGIN_INPUT_INVALID"),
+    ],
+)
+def test_plugin_input_validation(inputs, code):
+    assert code in [e["code"] for e in validate(plugin_definition(inputs))["errors"]]
+
+
+@pytest.mark.parametrize("field,code", [("pluginId", "PLUGIN_REQUIRED"), ("toolName", "PLUGIN_TOOL_REQUIRED")])
+def test_plugin_tool_required(field, code):
+    definition = plugin_definition()
+    definition["nodes"][1]["data"][field] = " "
+    assert code in [e["code"] for e in validate(definition)["errors"]]
+
+
+@pytest.mark.parametrize(
+    "behaviour,code",
+    [
+        ({"status": "failed", "error": {"code": "TOOL_NOT_FOUND", "message": "x"}}, "PLUGIN_TOOL_NOT_FOUND"),
+        ({"status": "failed", "error": {"code": "INVALID_ARGUMENTS", "message": "x"}}, "PLUGIN_INVALID_ARGUMENTS"),
+        ({"status": "failed", "error": {"code": "TOOL_EXEC_ERROR", "message": "x"}}, "PLUGIN_EXECUTION_FAILED"),
+        ({"status": "failed", "error": {"code": "TIMEOUT", "message": "x"}}, "PLUGIN_TIMEOUT"),
+        ({"status": "weird"}, "PLUGIN_UNAVAILABLE"),
+        ({"status": "succeeded", "output": "x" * 20000}, "PLUGIN_RESULT_TOO_LARGE"),
+        (RuntimeError("secret-token"), "PLUGIN_UNAVAILABLE"),
+        (ModelError("TOOL_AUTH_FAILED", "secret-token", 502), "PLUGIN_UNAVAILABLE"),
+        (ModelError("TOOL_TIMEOUT", "slow", 504), "PLUGIN_TIMEOUT"),
+        (TimeoutError(), "PLUGIN_TIMEOUT"),
+    ],
+)
+def test_plugin_failures_map_to_node_codes(behaviour, code):
+    async def call_tool(**kwargs):
+        if isinstance(behaviour, Exception):
+            raise behaviour
+        return behaviour
+
+    result = asyncio.run(execute(
+        plugin_definition(), {"query": "q", "amount": 1}, RuntimeAdapter(call_tool=call_tool)
+    ))
+    assert result["status"] == "FAILED"
+    assert [n["status"] for n in result["nodeResults"]] == ["SUCCEEDED", "FAILED", "SKIPPED"]
+    assert result["nodeResults"][1]["error"]["code"] == code
+    assert result["error"]["code"] == code
+    assert result["error"]["nodeId"] == "plugin"
+    assert "secret-token" not in json.dumps(result)
+
+
+def test_plugin_provider_missing_is_explicit():
+    result = asyncio.run(execute(plugin_definition(), {"query": "q"}, RuntimeAdapter()))
+    assert result["nodeResults"][1]["error"]["code"] == "PLUGIN_UNAVAILABLE"
+
+
+def test_plugin_in_loop_body_and_failure_code_propagates():
+    async def ok(**kwargs):
+        return {"status": "succeeded", "output": "done"}
+
+    definition = plugin_definition(body=True)
+    assert validate(definition)["valid"]
+    result = asyncio.run(execute(definition, {"query": "q", "amount": 2}, RuntimeAdapter(call_tool=ok)))
+    assert result["output"] == {"texts": ["done", "done"]}
+
+    async def broken(**kwargs):
+        raise RuntimeError("down")
+
+    result = asyncio.run(execute(definition, {"query": "q"}, RuntimeAdapter(call_tool=broken)))
+    loop = next(r for r in result["nodeResults"] if r["nodeId"] == "loop")
+    assert loop["error"]["code"] == "PLUGIN_UNAVAILABLE"
+    assert result["error"] == {**loop["error"], "nodeId": "loop"}
+
+
+def knowledge_definition(**data):
+    definition = {
+        "version": "1.0",
+        "nodes": [
+            {"id": "start", "type": "start", "position": {"x": 0, "y": 0},
+             "data": {"inputs": [{"name": "query", "type": "string", "required": True},
+                                 {"name": "n", "type": "number", "required": False}]}},
+            {"id": "knowledge", "type": "knowledge", "position": {"x": 100, "y": 0},
+             "data": {"query": "start.query", "knowledgeBaseIds": ["kb"], **data}},
+            {"id": "end", "type": "end", "position": {"x": 200, "y": 0},
+             "data": {"outputs": [{"name": "hit", "type": "boolean", "valueFrom": "knowledge.hasHit"}]}},
+        ],
+        "edges": [
+            {"id": "e1", "source": "start", "target": "knowledge"},
+            {"id": "e2", "source": "knowledge", "target": "end"},
+        ],
+    }
+    return definition
+
+
+@pytest.mark.parametrize(
+    "data,code",
+    [
+        ({"query": ""}, "KNOWLEDGE_QUERY_REQUIRED"),
+        ({"query": "start.n"}, "OUTPUT_TYPE_MISMATCH"),
+        ({"query": "x", "queryMode": "other"}, "KNOWLEDGE_QUERY_MODE_INVALID"),
+        ({"knowledgeBaseIds": []}, "KNOWLEDGE_BASES_REQUIRED"),
+        ({"topK": 0}, "KNOWLEDGE_TOP_K_OUT_OF_RANGE"),
+        ({"topK": 6}, "KNOWLEDGE_TOP_K_OUT_OF_RANGE"),
+        ({"minScore": 1.5}, "KNOWLEDGE_MIN_SCORE_OUT_OF_RANGE"),
+    ],
+)
+def test_knowledge_validation(data, code):
+    assert code in [e["code"] for e in validate(knowledge_definition(**data))["errors"]]
+
+
+def test_knowledge_literal_query_and_failure_skips_downstream():
+    seen = []
+
+    async def retrieve(**kwargs):
+        seen.append(kwargs["query"])
+        raise TimeoutError()
+
+    definition = knowledge_definition(query="  固定问题 ", queryMode="literal")
+    assert validate(definition)["valid"]
+    result = asyncio.run(execute(definition, {"query": "q"}, RuntimeAdapter(retrieve=retrieve)))
+    assert seen == ["固定问题"]
+    assert [n["status"] for n in result["nodeResults"]] == ["SUCCEEDED", "FAILED", "SKIPPED"]
+    assert result["error"]["code"] == "KNOWLEDGE_TIMEOUT"
+
+
+def test_main_installs_http_providers():
+    # 工作流节点没有进程内模拟实现，始终调用 NestJS 内部接口。
+    assert app.state.workflow_retrieve.__qualname__.startswith("http_retrieve")
+    assert app.state.workflow_call_tool.__qualname__.startswith("http_call_tool")
+
+
+def test_http_call_tool_uses_plugin_execute_contract(monkeypatch):
+    from app.config import Settings
+    from app.runtime.schemas import ToolSuccess
+    from app.workflow import providers
+
+    sent = []
+
+    async def fake_execute(self, request):
+        sent.append(request)
+        return ToolSuccess(toolCallId=request.toolCallId, toolName=request.toolName,
+                           status="succeeded", output={"ok": True})
+
+    monkeypatch.setattr(providers.HttpPluginProvider, "execute", fake_execute)
+    call_tool = providers.http_call_tool(Settings(_env_file=None, PLUGINS_SERVICE_TOKEN="t"))
+    result = asyncio.run(call_tool(
+        plugin_id="plugin_time", tool_name="current_time", arguments={"timezone": "Asia/Shanghai"},
+        node_id="n1", context={"actorId": "u1", "workflowId": "w1", "runId": "r1"},
+    ))
+    assert result["status"] == "succeeded" and result["output"] == {"ok": True}
+    assert sent[0].agentId == "workflow:w1"
+    assert sent[0].actorId == "u1" and sent[0].runId == "r1"
+    assert sent[0].toolCallId.startswith("r1:n1:")
+
+
+def test_http_retrieve_sends_workflow_contract(monkeypatch):
+    from app.config import Settings
+    from app.workflow import providers
+
+    sent = []
+
+    async def fake_request(settings, client, kind, method, path, headers, **kwargs):
+        sent.append((settings.effective_backend_service_url, path, headers, kwargs["json"]))
+        return {"status": "NO_HIT", "hits": []}
+
+    monkeypatch.setattr(providers, "backend_request", fake_request)
+    settings = Settings(_env_file=None, INTERNAL_SERVICE_TOKEN="secret",
+                        BACKEND_SERVICE_URL="http://backend:3000")
+    retrieve = providers.http_retrieve(settings)
+    result = asyncio.run(retrieve(
+        query="q", knowledge_base_ids=["kb"], top_k=3, min_score=0.4, node_id="k1",
+        context={"actorId": "u1", "workspaceId": "u1", "workflowId": "w1", "runId": "r1"},
+    ))
+    assert result == {"status": "NO_HIT", "hits": []}
+    url, path, headers, payload = sent[0]
+    assert url == "http://backend:3000" and path == "/internal/knowledge/workflow-retrieval"
+    assert headers == {"Authorization": "Bearer secret"}
+    assert payload == {"actorId": "u1", "workspaceId": "u1", "workflowId": "w1", "runId": "r1",
+                       "nodeId": "k1", "knowledgeBaseIds": ["kb"], "query": "q", "topK": 3, "minScore": 0.4}
+
+    no_token = providers.http_retrieve(Settings(_env_file=None))
+    with pytest.raises(ModelError) as exc:
+        asyncio.run(no_token(query="q", knowledge_base_ids=["kb"], top_k=3, min_score=0.4, context={}))
+    assert exc.value.code == "KNOWLEDGE_NOT_CONFIGURED"
+
+
+@pytest.mark.parametrize("query,branch_node", [("黄金会员有折扣吗", "node-llm-answer"), ("无命中", "node-llm-fallback")])
+def test_knowledge_plugin_example(load_example, query, branch_node):
+    definition = load_example("example.knowledge-plugin.workflow.json")
+    assert validate(definition) == {"valid": True, "errors": []}
+    tools = []
+
+    async def call_tool(**kwargs):
+        tools.append(kwargs["tool_name"])
+        return {"status": "succeeded", "output": {"ok": kwargs["arguments"]}}
+
+    async def complete(**kwargs):
+        return {"text": "回答"}
+
+    async def retrieve(**kwargs):
+        if query == "无命中":
+            return {"status": "NO_HIT", "hits": []}
+        return {"status": "HIT", "hits": [{
+            "knowledgeBaseId": kwargs["knowledge_base_ids"][0], "documentId": "d", "chunkId": "c",
+            "documentTitle": "会员权益说明", "content": "黄金会员享受 85 折", "score": 0.8,
+        }]}
+
+    result = asyncio.run(execute(
+        definition, {"query": query, "amount": 128},
+        RuntimeAdapter(complete, retrieve, call_tool=call_tool),
+    ))
+    assert result["status"] == "SUCCEEDED"
+    statuses = {r["nodeId"]: r["status"] for r in result["nodeResults"]}
+    assert statuses[branch_node] == "SUCCEEDED"
+    assert result["output"]["answer"] == "回答"
+    assert tools[0] == "current_time"
+    assert ("calculate_percentage" in tools) == (branch_node == "node-llm-answer")

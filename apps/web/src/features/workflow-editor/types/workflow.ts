@@ -1,6 +1,6 @@
 // src/features/workflow-editor/types/workflow.ts
 
-export type NodeType = 'start' | 'llm' | 'end' | 'condition' | 'loop';
+export type NodeType = 'start' | 'llm' | 'knowledge' | 'plugin' | 'end' | 'condition' | 'loop';
 
 export type FieldType =
   | 'string'
@@ -32,6 +32,28 @@ export interface LlmNodeData {
   maxTokens?: number;
   systemPrompt?: string;
   userPromptTemplate: string;
+  outputs?: Array<{ name: 'text'; type: 'string' }>;
+}
+
+export interface KnowledgeNodeData {
+  label?: string;
+  query: string;
+  queryMode?: 'reference' | 'literal';
+  knowledgeBaseIds: string[];
+  topK?: number;
+  minScore?: number;
+  outputs?: Array<{ name: string; type: FieldType }>;
+}
+
+export type PluginInput =
+  | { mode: 'reference'; value: string }
+  | { mode: 'literal'; value: string | number | boolean };
+
+export interface PluginNodeData {
+  label?: string;
+  pluginId: string;
+  toolName: string;
+  inputs: Record<string, PluginInput>;
   outputs?: Array<{ name: 'text'; type: 'string' }>;
 }
 
@@ -110,6 +132,8 @@ export interface LoopNodeData {
 export type NodeData =
   | StartNodeData
   | LlmNodeData
+  | KnowledgeNodeData
+  | PluginNodeData
   | EndNodeData
   | ConditionNodeData
   | LoopNodeData;

@@ -11,15 +11,20 @@ import { LlmNode } from './nodes/LlmNode';
 import { EndNode } from './nodes/EndNode';
 import { ConditionNode } from './nodes/ConditionNode';
 import { LoopNode } from './nodes/LoopNode';
+import { KnowledgeNode } from './nodes/KnowledgeNode';
+import { PluginNode } from './nodes/PluginNode';
 
 const miniMapColors: Record<string, string> = {
-  start: '#10b981', llm: '#8066d9', condition: '#e8a632', loop: '#329dcc', end: '#8792a4',
+  start: '#10b981', llm: '#8066d9', knowledge: '#0f766e', plugin: '#c2410c',
+  condition: '#e8a632', loop: '#329dcc', end: '#8792a4',
 };
 const miniMapNodeColor = (node: Node) => miniMapColors[node.type ?? ''] ?? '#8792a4';
 
 const nodeTypes = {
   start: StartNode,
   llm: LlmNode,
+  knowledge: KnowledgeNode,
+  plugin: PluginNode,
   end: EndNode,
   condition: ConditionNode,
   loop: LoopNode,

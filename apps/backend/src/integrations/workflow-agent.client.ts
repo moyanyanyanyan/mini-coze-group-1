@@ -80,12 +80,19 @@ export class WorkflowAgentClient {
     }
     return value;
   }
-  async run(definition: unknown, input: unknown, context: { actorId: string; globalPrompt?: string }): Promise<ExecutionResult> {
+  async run(
+    definition: unknown,
+    input: unknown,
+    context: { actorId: string; globalPrompt?: string; workspaceId?: string; workflowId?: string; runId?: string },
+  ): Promise<ExecutionResult> {
     // 与 Agent 共用超时配置，多等 30 秒让 Agent 先返回超时结果。
     const seconds = Number(this.config.get('WORKFLOW_RUN_TIMEOUT_SECONDS') ?? 270);
+    const { globalPrompt, ...runContext } = context;
     const value = (await this.post('run', {
       definition, input, actor: { id: context.actorId },
-      ...(context.globalPrompt ? { globalPrompt: context.globalPrompt } : {}),
+      ...(globalPrompt ? { globalPrompt } : {}),
+      // 工作流节点调用知识库、插件时使用的运行身份。
+      ...(runContext.workflowId ? { context: runContext } : {}),
     }, ((Number.isFinite(seconds) && seconds > 0 ? seconds : 270) + 30) * 1000)) as ExecutionResult;
     if (
       !value ||
