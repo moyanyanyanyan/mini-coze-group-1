@@ -9,7 +9,11 @@ async function bootstrap() {
   const app = await NestFactory.create(AppModule);
   const config = app.get(ConfigService);
 
-  app.setGlobalPrefix('api', { exclude: [{ path: 'internal/knowledge/retrieval', method: RequestMethod.POST }] });
+  // 内部服务接口不带 /api 前缀，Agent 用 BACKEND_SERVICE_URL 直接拼接。
+  app.setGlobalPrefix('api', { exclude: [
+    { path: 'internal/knowledge/retrieval', method: RequestMethod.POST },
+    { path: 'internal/knowledge/workflow-retrieval', method: RequestMethod.POST },
+  ] });
   app.enableCors({ origin: config.getOrThrow<string>('WEB_ORIGIN'), credentials: true });
   app.use(cookieParser());
   app.useGlobalPipes(new ValidationPipe({ transform: true, whitelist: true }));

@@ -272,6 +272,9 @@ export class WorkflowsService {
     try {
       result = await this.agent.run(row.draftDefinition, input, {
         actorId: userId,
+        workspaceId: row.workspaceId,
+        workflowId: id,
+        runId: run.id,
         ...(globalPrompt ? { globalPrompt } : {}),
       });
     } catch (error) {

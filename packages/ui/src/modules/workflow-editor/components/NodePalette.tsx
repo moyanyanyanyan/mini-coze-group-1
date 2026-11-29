@@ -21,6 +21,14 @@ const ITEMS: Array<{
 }> = [
   { type: 'start', label: '开始', color: '#10b981', icon: 'play', desc: '工作流入口' },
   { type: 'llm', label: '大模型', color: 'var(--violet-600)', icon: 'chat', desc: '生成回复或处理文本' },
+  {
+    type: 'knowledge',
+    label: '知识库检索',
+    color: '#0f766e',
+    icon: 'workflow',
+    desc: '检索知识库并传递上下文',
+  },
+  { type: 'plugin', label: '插件', color: '#c2410c', icon: 'plug', desc: '调用插件工具' },
   { type: 'condition', label: '条件分支', color: '#b7791f', icon: 'workflow', desc: '按条件走不同分支' },
   { type: 'loop', label: '循环', color: '#0284c7', icon: 'repeat', desc: '重复执行循环体' },
   { type: 'end', label: '结束', color: '#746e80', icon: 'stop', desc: '返回结果' },

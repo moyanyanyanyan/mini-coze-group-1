@@ -12,8 +12,9 @@ MAX_NODES = 50
 MAX_BRANCHES = 10
 MAX_CONDITIONS = 10
 MAX_LOOP = 50
-TOP_TYPES = ("start", "llm", "end", "condition", "loop")
-BODY_TYPES = ("llm", "condition")
+MAX_PLUGIN_INPUTS = 50
+TOP_TYPES = ("start", "llm", "knowledge", "plugin", "end", "condition", "loop")
+BODY_TYPES = ("llm", "knowledge", "plugin", "condition")
 
 
 def ports(node):
@@ -252,6 +253,61 @@ def validate(definition):
                 {"name": "text", "type": "string"}
             ]:
                 add("LLM_OUTPUT_INVALID", "data.outputs", nid)
+        elif kind == "knowledge":
+            fields[nid] = {
+                "context": "string",
+                "hasHit": "boolean",
+                "hitCount": "number",
+                "documentIds": "array<string>",
+                "chunkIds": "array<string>",
+            }
+            query = data.get("query")
+            if not isinstance(query, str) or not query.strip():
+                add("KNOWLEDGE_QUERY_REQUIRED", "data.query", nid)
+            elif data.get("queryMode", "reference") == "reference":
+                if not REF.fullmatch(query):
+                    add("INVALID_REFERENCE", "data.query", nid)
+            elif data.get("queryMode", "reference") != "literal":
+                add("KNOWLEDGE_QUERY_MODE_INVALID", "data.queryMode", nid)
+            ids = data.get("knowledgeBaseIds")
+            if (
+                not isinstance(ids, list)
+                or not 1 <= len(ids) <= 10
+                or any(not isinstance(item, str) or not item.strip() for item in ids)
+            ):
+                add("KNOWLEDGE_BASES_REQUIRED", "data.knowledgeBaseIds", nid)
+            top_k = data.get("topK", 5)
+            if type(top_k) is not int or not 1 <= top_k <= 5:
+                add("KNOWLEDGE_TOP_K_OUT_OF_RANGE", "data.topK", nid)
+            min_score = data.get("minScore", 0.3)
+            if not matches(min_score, "number") or not 0 <= min_score <= 1:
+                add("KNOWLEDGE_MIN_SCORE_OUT_OF_RANGE", "data.minScore", nid)
+        elif kind == "plugin":
+            # 参数是否符合工具 Schema 由插件服务在执行时校验，这里只检查结构。
+            fields[nid] = {"text": "string"}
+            for key, code in (("pluginId", "PLUGIN_REQUIRED"), ("toolName", "PLUGIN_TOOL_REQUIRED")):
+                value = data.get(key)
+                if not isinstance(value, str) or not value.strip():
+                    add(code, f"data.{key}", nid)
+            inputs = data.get("inputs", {})
+            if not isinstance(inputs, dict) or len(inputs) > MAX_PLUGIN_INPUTS:
+                add("PLUGIN_INPUT_INVALID", "data.inputs", nid)
+                continue
+            for name, entry in inputs.items():
+                path = f"data.inputs.{name}"
+                if not NAME.fullmatch(name) or not isinstance(entry, dict):
+                    add("PLUGIN_INPUT_INVALID", path, nid)
+                elif entry.get("mode") == "reference":
+                    if not isinstance(entry.get("value"), str) or not REF.fullmatch(entry["value"]):
+                        add("INVALID_REFERENCE", path + ".value", nid)
+                elif entry.get("mode") != "literal" or not any(
+                    matches(entry.get("value"), t) for t in ("string", "number", "boolean")
+                ):
+                    add("PLUGIN_INPUT_INVALID", path, nid)
+            if "outputs" in data and data["outputs"] != [
+                {"name": "text", "type": "string"}
+            ]:
+                add("PLUGIN_OUTPUT_INVALID", "data.outputs", nid)
         elif kind == "condition":
             fields[nid] = {"branch": "string"}
             branches, seen = data.get("branches"), set()
@@ -407,6 +463,18 @@ def validate(definition):
                         f"data.outputs[{i}].valueFrom",
                         entry.get("type"),
                     )
+        elif kind == "knowledge":
+            if data.get("queryMode", "reference") == "reference":
+                reference(data.get("query"), nid, "data.query", "string")
+        elif kind == "plugin" and isinstance(data.get("inputs"), dict):
+            for name, entry in data["inputs"].items():
+                if (
+                    isinstance(entry, dict)
+                    and entry.get("mode") == "reference"
+                    and isinstance(entry.get("value"), str)
+                    and REF.fullmatch(entry["value"])
+                ):
+                    reference(entry["value"], nid, f"data.inputs.{name}.value")
         elif kind == "condition" and isinstance(data.get("branches"), list):
             for i, branch in enumerate(data["branches"]):
                 conditions = branch.get("conditions") if isinstance(branch, dict) else None

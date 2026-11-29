@@ -259,7 +259,13 @@ describe('Workflow HTTP contract', () => {
     expect(agent.run).toHaveBeenCalledWith(
       definition,
       { query: 'hi' },
-      { actorId: 'alice', globalPrompt: '我是初学者，请用简单语言' },
+      {
+        actorId: 'alice',
+        workspaceId: 'alice',
+        workflowId: 'wf',
+        runId: 'run',
+        globalPrompt: '我是初学者，请用简单语言',
+      },
     );
     expect(result.body.runId).toBe('run');
     expect(repository.startRun).toHaveBeenCalledWith(

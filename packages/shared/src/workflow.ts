@@ -4,7 +4,7 @@ export type WorkflowStatus = 'DRAFT' | 'ACTIVE' | 'ARCHIVED';
 export type WorkflowScalarType = 'string' | 'number' | 'boolean';
 export type WorkflowArrayType = `array<${WorkflowScalarType}>`;
 export type WorkflowFieldType = WorkflowScalarType | WorkflowArrayType;
-export type WorkflowNodeType = 'start' | 'llm' | 'end' | 'condition' | 'loop';
+export type WorkflowNodeType = 'start' | 'llm' | 'knowledge' | 'plugin' | 'end' | 'condition' | 'loop';
 
 /** `nodeId.field`, no braces; a list means "first executed candidate wins". */
 export type WorkflowValueFrom = string | string[];
@@ -34,6 +34,42 @@ export interface WorkflowLlmData {
   systemPrompt?: string;
   /** Supports `{{nodeId.field}}`. */
   userPromptTemplate: string;
+  outputs?: [{ name: 'text'; type: 'string' }];
+  [uiField: string]: unknown;
+}
+
+export interface WorkflowKnowledgeData {
+  label?: string;
+  /** `nodeId.field` or a literal query. */
+  query: string;
+  queryMode?: 'reference' | 'literal';
+  knowledgeBaseIds: string[];
+  topK?: number;
+  minScore?: number;
+  outputs?: [
+    { name: 'context'; type: 'string' },
+    { name: 'hasHit'; type: 'boolean' },
+    { name: 'hitCount'; type: 'number' },
+    { name: 'documentIds'; type: 'array<string>' },
+    { name: 'chunkIds'; type: 'array<string>' },
+  ];
+  [uiField: string]: unknown;
+}
+
+/** One tool argument: an upstream `nodeId.field` or a fixed JSON value. */
+export type WorkflowPluginInput =
+  | { mode: 'reference'; value: string }
+  | { mode: 'literal'; value: string | number | boolean };
+
+/** Calls a plugin tool through the plugin service; arguments are checked there against the tool schema. */
+export interface WorkflowPluginData {
+  label?: string;
+  pluginId: string;
+  /** Tool name, globally unique in the plugin service. */
+  toolName: string;
+  /** Keyed by tool parameter name. */
+  inputs: Record<string, WorkflowPluginInput>;
+  /** Tool output serialized as JSON text; the raw object is kept in the node record only. */
   outputs?: [{ name: 'text'; type: 'string' }];
   [uiField: string]: unknown;
 }
@@ -108,6 +144,8 @@ interface WorkflowNodeBase<T extends WorkflowNodeType, D> {
 export type WorkflowNode =
   | WorkflowNodeBase<'start', WorkflowStartData>
   | WorkflowNodeBase<'llm', WorkflowLlmData>
+  | WorkflowNodeBase<'knowledge', WorkflowKnowledgeData>
+  | WorkflowNodeBase<'plugin', WorkflowPluginData>
   | WorkflowNodeBase<'end', WorkflowEndData>
   | WorkflowNodeBase<'condition', WorkflowConditionData>
   | WorkflowNodeBase<'loop', WorkflowLoopData>;
@@ -216,6 +254,10 @@ export interface WorkflowNodeResult {
   /**
    * LLM_TIMEOUT | LLM_UNAVAILABLE | NODE_EXECUTION_FAILED | REFERENCE_NOT_EXECUTED
    * | WORKFLOW_STEP_LIMIT_EXCEEDED | WORKFLOW_TIMEOUT
+   * | KNOWLEDGE_QUERY_EMPTY | KNOWLEDGE_UNAVAILABLE | KNOWLEDGE_TIMEOUT | KNOWLEDGE_PROTOCOL_ERROR
+   * | PLUGIN_TOOL_NOT_FOUND | PLUGIN_INVALID_ARGUMENTS | PLUGIN_EXECUTION_FAILED
+   * | PLUGIN_TIMEOUT | PLUGIN_UNAVAILABLE.
+   * A loop node carries the code of its failed body node.
    */
   error: WorkflowError | null;
   durationMs: number;
@@ -229,7 +271,10 @@ export interface WorkflowRunResult {
   status: 'SUCCEEDED' | 'FAILED';
   output: Record<string, unknown> | null;
   nodeResults: WorkflowNodeResult[];
-  /** NODE_EXECUTION_FAILED (with nodeId) | WORKFLOW_SERVICE_UNAVAILABLE | WORKFLOW_INVALID */
+  /**
+   * Node failure: the failed top-level node's error code, with nodeId
+   * | WORKFLOW_SERVICE_UNAVAILABLE | WORKFLOW_INVALID
+   */
   error: WorkflowError | null;
 }
 
