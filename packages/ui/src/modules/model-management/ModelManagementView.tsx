@@ -498,7 +498,7 @@ export function ModelManagementView({
             <div className="model-provider-note">
               <div>
                 <h2>服务商</h2>
-                <p>一个服务商可以配置多个模型；模型未填写独立地址时，继承服务商默认地址。</p>
+                <p>目前仅支持 OpenAI 兼容服务。一个服务商可以配置多个模型；模型未填写独立地址时，继承服务商默认地址。</p>
               </div>
             </div>
 
@@ -764,7 +764,8 @@ export function ModelManagementView({
               </label>
               <div className="model-field">
                 <span>协议</span>
-                <span className="model-readonly">OpenAI 兼容 Chat Completions</span>
+                <span className="model-readonly">OpenAI 兼容</span>
+                <small>目前仅支持 OpenAI 兼容服务；聊天模型使用 Chat Completions 接口，向量模型使用 Embeddings 接口。</small>
               </div>
 
               {localError ?? formError ? (

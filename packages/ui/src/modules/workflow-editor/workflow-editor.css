@@ -306,7 +306,7 @@
   gap: 12px;
   padding: 10px 20px;
   border-bottom: 1px solid var(--line);
-  background: rgba(255, 255, 255, 0.94);
+  background: var(--panel-bg-strong);
   backdrop-filter: blur(14px);
   flex: none;
 }
@@ -459,7 +459,7 @@
 }
 
 .wf-prop-head {
-  background: linear-gradient(110deg, #f5f3ff, var(--wf-panel) 78%);
+  background: linear-gradient(110deg, var(--wf-accent-soft), var(--wf-panel) 78%);
   overflow-wrap: anywhere;
   padding: 16px;
   border-bottom: 1px solid var(--wf-border-soft);
@@ -552,7 +552,7 @@
   font-weight: 600;
   border: 1px solid #dcd6f4;
   border-radius: 8px;
-  background: #f8f6ff;
+  background: var(--wf-accent-soft);
   box-shadow: 0 1px 2px rgb(49 31 88 / 8%);
 }
 .wf-prop-panel .wf-link-btn:hover {
@@ -567,7 +567,7 @@
   background: var(--wf-panel);
 }
 .wf-prop-panel .wf-btn-danger:hover {
-  background: #fff3f3;
+  background: var(--wf-danger-soft);
   color: #b32738;
   border-color: #ebaeb4;
 }
@@ -586,7 +586,7 @@
   grid-template-areas: "name remove" "type required";
   gap: 8px;
   padding: 10px;
-  background: #f8f8fc;
+  background: var(--wf-panel-muted);
   border: 1px solid #e4e3ed;
   border-radius: 12px;
   align-items: center;

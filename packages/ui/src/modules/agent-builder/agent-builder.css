@@ -331,6 +331,22 @@
   overflow: hidden;
 }
 
+/* 隐藏滚动条，保留滚轮、触控与键盘滚动。 */
+.workspace-content:has(.agent-builder),
+.ab-modal-create {
+  scrollbar-width: none;
+}
+
+.workspace-content:has(.agent-builder)::-webkit-scrollbar,
+.ab-modal-create::-webkit-scrollbar {
+  display: none;
+}
+
+.ab-modal-create {
+  max-height: calc(100dvh - 48px);
+  overflow-y: auto;
+}
+
 .ab-modal-header {
   display: flex;
   align-items: center;
@@ -683,8 +699,8 @@
 }
 
 .ab-versions-error {
-  color: #b91c1c;
-  background: #fee2e2;
+  color: var(--danger-700);
+  background: var(--danger-100);
   border-radius: 6px;
   padding: 8px 12px;
 }
@@ -927,7 +943,7 @@ select.ab-input {
   padding: 0 12px;
   border: 1px solid var(--line);
   border-radius: 8px;
-  background: rgba(255, 255, 255, 0.6);
+  background: var(--hover-bg);
   color: var(--ink-900);
   font-size: 13px;
   text-align: left;
@@ -1229,8 +1245,8 @@ select.ab-input {
 }
 
 .ab-input.ab-input-error {
-  border-color: #dc2626;
-  background: #fef2f2;
+  border-color: var(--danger-600);
+  background: var(--danger-100);
 }
 
 /* ========== Detail actions ========== */

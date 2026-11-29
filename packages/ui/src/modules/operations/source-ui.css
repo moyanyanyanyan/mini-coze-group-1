@@ -59,7 +59,7 @@
   border-width: 1px;
   border-color: var(--violet-200);
   border-radius: 1rem;
-  background-color: rgba(255, 255, 255, 1);
+  background-color: var(--surface-raised);
   padding: 1rem;
 }
 
@@ -103,22 +103,22 @@
 
 .om .om-source-copy {
   /* button */
-  --button-bg: #ffffff;
-  --button-hover-bg: #f3efff;
-  --button-text-color: #63518c;
-  --button-hover-text-color: #6f56d9;
+  --button-bg: var(--surface-raised);
+  --button-hover-bg: var(--violet-50);
+  --button-text-color: var(--ink-700);
+  --button-hover-text-color: var(--violet-700);
   --button-border-radius: 10px;
   --button-diameter: 36px;
   --button-outline-width: 1px;
   --button-outline-color: rgb(141, 141, 141);
   /* tooltip */
-  --tooltip-bg: #f4f3f3;
+  --tooltip-bg: var(--surface-muted);
   --toolptip-border-radius: 4px;
   --tooltip-font-family: Menlo, Roboto Mono, monospace;
   /* 👆 this field should not be empty */
   --tooltip-font-size: 12px;
   /* 👆 this field should not be empty */
-  --tootip-text-color: rgb(50, 50, 50);
+  --tootip-text-color: var(--ink-900);
   --tooltip-padding-x: 7px;
   --tooltip-padding-y: 7px;
   --tooltip-offset: 8px;
@@ -221,10 +221,10 @@
 }
 
 /* 15 · From Uiverse.io by uiverse-astronaut — purple-zebra-62。
-   保留原作底座、白色选中块与过渡；焦点的青柠色按用户要求换成紫色。 */
+   保留原作底座、主题选中块与过渡；焦点的青柠色按用户要求换成紫色。 */
 .om .om-source-tabs, .om .om-tabs, .om .om-navigation nav {
-  --vl-ink:#0b1015; --vl-paper:#fff; --vl-mist:#f2f5f8; --vl-slate:#6b7785;
-  --vl-hairline:#d6dce3; --vl-focus-ring:0 0 0 3px #6f56d935;
+  --vl-ink:var(--ink-900); --vl-paper:var(--surface-raised); --vl-mist:var(--surface-muted); --vl-slate:var(--ink-600);
+  --vl-hairline:var(--line-strong); --vl-focus-ring:0 0 0 3px #6f56d935;
   --vl-ease:cubic-bezier(.2,.7,.2,1);
   display:inline-flex; align-items:center; background:var(--vl-mist);
   border:1px solid var(--vl-hairline); border-radius:999px; padding:4px; gap:2px; font-family:inherit;
@@ -241,10 +241,10 @@
 .om .om-source-tab.is-active, .om .om-tabs a.is-active, .om .om-navigation nav a.is-active {
   background:var(--vl-paper); color:var(--violet-700); box-shadow:0 1px 0 #0b10150a,0 1px 2px #0b10150a; font-weight:600;
 }
-/* 12 · AtharvaMistry 原作 Tailwind 属性转为局部 CSS；正文尺寸与白底适配。 */
-.om input[type="search"] { border-radius:999px; background:#fff; font-size:14px; border:2px solid var(--violet-300); padding:10px 16px; box-shadow:none; }
+/* 12 · AtharvaMistry 原作 Tailwind 属性转为局部 CSS；正文尺寸与主题适配。 */
+.om input[type="search"] { border-radius:999px; background:var(--surface-raised); font-size:14px; border:2px solid var(--violet-300); padding:10px 16px; box-shadow:none; }
 .om input[type="search"]::placeholder { color:#817591; }
-.om input[type="search"]:focus { color:var(--violet-900); border-color:var(--violet-700); outline:none; box-shadow:0 0 0 2px var(--violet-300); }
+.om input[type="search"]:focus { color:var(--ink-900); border-color:var(--violet-700); outline:none; box-shadow:0 0 0 2px var(--violet-300); }
 /* 01 保留原作运动轨迹/周期，取消彩色循环。缩放的是完整画布，位移不会溢出按钮。 */
 .om-source-loader { display:inline-flex; width:160px; height:60px; align-items:center; justify-content:center; flex:none; }
 .om-source-loader .uv-dice-loader { background:var(--violet-600,#6f56d9) !important; filter:drop-shadow(2px 3px 12px #6f56d940); }
@@ -252,13 +252,13 @@
 .om-source-loader.is-compact .uv-dice-loader { zoom:.22; }
 /* 14 的按钮不叠加旧分页器的厚底边。 */
 .om .om-source-pagination { display:flex; justify-content:flex-end; padding-top:16px; margin-top:auto; }
-.om .uv-marque-pager { --color-paper:#fff; --color-indigo:var(--violet-700); gap:6px; padding:8px; }
+.om .uv-marque-pager { --color-paper:var(--surface-raised); --color-indigo:var(--violet-700); gap:6px; padding:8px; }
 .om .uv-marque-pager button { padding:0; min-height:36px; box-shadow:none; font-size:14px; transform:none; }
 .om .uv-marque-pager__page[aria-current="page"] { color:#fff; background:var(--violet-700); }
 .om .uv-marque-pager__edge { width:36px; }
 .om .uv-marque-pager__jump { min-height:36px; width:54px; padding:4px 8px; }
 /* 16 保留大数字、角部圆面与信息层次，压缩到四项业务指标。 */
-.om .uv-stat-tile { --bc-t-ink:var(--ink-900); --bc-t-bone:#fff; --bc-t-chartreuse:var(--violet-100); --bc-t-tangerine:var(--violet-600);
+.om .uv-stat-tile { --bc-t-ink:var(--ink-900); --bc-t-bone:var(--surface-raised); --bc-t-chartreuse:var(--violet-100); --bc-t-tangerine:var(--violet-600);
   width:auto; min-width:0; min-height:150px; gap:18px; padding:20px; border-color:var(--violet-200); border-radius:20px; }
 .om .uv-stat-tile::before { width:150px; height:150px; inset:-55px -45px auto auto; }
 .om .uv-stat-tile__meta { font-family:inherit; font-size:14px; font-weight:500; line-height:1.5; letter-spacing:0; }
@@ -268,9 +268,9 @@
 /* 06 保留原作分层；悬浮或键盘聚焦时整体上移，离开后回落。 */
 .om .om-source-base { min-width:0; padding:12px 6px 22px; }
 .om .om-source-base .uv-card-parent { width:100%; height:auto; }
-.om .om-source-base .uv-card-card { position:relative; height:auto; min-height:380px; background:linear-gradient(135deg,#fff 70%,#f1ecff); border:1px solid #e6e0f3; }
+.om .om-source-base .uv-card-card { position:relative; height:auto; min-height:380px; background:linear-gradient(135deg,var(--surface-raised) 70%,var(--violet-50)); border:1px solid var(--line); }
 .om .om-source-base .uv-card-parent:is(:hover,:focus-within) .uv-card-card { transform:translateY(-6px); }
-.om .om-source-base .uv-card-glass { pointer-events:none; background:linear-gradient(0deg,#ffffff70,#ffffffd9); }
+.om .om-source-base .uv-card-glass { pointer-events:none; background:linear-gradient(0deg,var(--panel-bg-soft),var(--panel-bg)); }
 .om .om-source-base .uv-card-content { padding:92px 24px 76px; }
 .om .om-source-base .uv-card-title { font-size:18px; }
 .om .om-source-base-title { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px; }
@@ -283,31 +283,31 @@
 .om .om-source-base .om-k-card-body { flex-wrap:wrap; justify-content:center; gap:12px; padding:8px 0 16px; }
 .om .om-source-base dl { min-width:130px; }
 .om .om-source-base .om-k-type-legend { gap:5px 8px; }
-/* 10 原作菜单保持侧面标记和相邻项反馈；背景改为白色。 */
+/* 10 原作菜单保持侧面标记和相邻项反馈；背景跟随主题。 */
 .om .om-source-filter { position:relative; z-index:4; }
 .om .om-source-filter[open] { z-index:10; }
-.om .om-source-filter > summary { display:flex; align-items:center; justify-content:space-between; gap:12px; cursor:pointer; padding:7px 12px; border:1px solid var(--violet-200); border-radius:8px; background:#fff; list-style:none; }
+.om .om-source-filter > summary { display:flex; align-items:center; justify-content:space-between; gap:12px; cursor:pointer; padding:7px 12px; border:1px solid var(--violet-200); border-radius:8px; background:var(--surface-raised); list-style:none; }
 .om .om-source-filter > summary::-webkit-details-marker { display:none; }
-.om .om-source-filter .uv-icon-menu { position:absolute; top:calc(100% + 8px); right:0; background:#fff; border:1px solid #e5dfef; padding:8px; box-shadow:0 12px 28px #25223220; }
+.om .om-source-filter .uv-icon-menu { position:absolute; top:calc(100% + 8px); right:0; background:var(--surface-raised); border:1px solid var(--line); padding:8px; box-shadow:0 12px 28px #25223220; }
 .om .om-source-filter .uv-icon-menu-value { color:var(--ink-700); font-size:14px; text-align:left; box-shadow:none; justify-content:flex-start; min-height:36px; }
 .om .om-source-filter .uv-icon-menu-value:is(:hover,:focus,:active,[aria-pressed="true"]) { background:var(--violet-50); color:var(--violet-700); }
 .om .om-source-filter .uv-icon-menu-value::before { background:var(--violet-500); left:-5px; }
 /* 17 原作灰色标题/内容底板与旋转箭头应用到原生 details，保留业务多项展开行为。 */
-.om :is(.om-snippet,.om-k-history details) { margin-bottom:8px; border:1px solid #e5e1ef; border-radius:8px; overflow:visible; background:#fafafa; }
-.om :is(.om-snippet,.om-k-history details) > summary { display:flex; align-items:center; gap:8px; justify-content:space-between; background:#f1f1f1; padding:10px 12px; font-weight:600; cursor:pointer; list-style:none; border-radius:8px; }
+.om :is(.om-snippet,.om-k-history details) { margin-bottom:8px; border:1px solid var(--line); border-radius:8px; overflow:visible; background:var(--surface-muted); }
+.om :is(.om-snippet,.om-k-history details) > summary { display:flex; align-items:center; gap:8px; justify-content:space-between; background:var(--surface-sunken); padding:10px 12px; font-weight:600; cursor:pointer; list-style:none; border-radius:8px; }
 .om :is(.om-snippet,.om-k-history details) > summary::marker { content:''; }
 .om :is(.om-snippet,.om-k-history details) > summary::after { content:''; width:8px; height:8px; flex:none; border-right:2px solid currentColor; border-bottom:2px solid currentColor; transform:rotate(45deg); transition:transform .5s ease; }
 .om :is(.om-snippet,.om-k-history details)[open] > summary::after { transform:rotate(225deg); }
 .om .om-source-copy { padding:0; margin-right:12px; box-shadow:none; }
 .om .om-source-copy:focus-visible { outline:2px solid var(--violet-500); outline-offset:3px; }
 .om .om-source-copy:focus-visible .om-source-copy-tooltip { opacity:1; visibility:visible; top:calc((100% + var(--tooltip-offset)) * -1); }
-/* 09 保留提示层结构，改为白底紫边。 */
+/* 09 保留提示层结构，改为主题背景与紫色边框。 */
 .om .uv-info-tooltip { display:inline-block; }
-.om .uv-info-tooltip button { color:var(--violet-700); background:#fff; border:1px solid #e6e0f3; box-shadow:none; padding:5px 8px; min-height:30px; font-size:12px; }
+.om .uv-info-tooltip button { color:var(--violet-700); background:var(--surface-raised); border:1px solid var(--line); box-shadow:none; padding:5px 8px; min-height:30px; font-size:12px; }
 .om .uv-info-tooltip [role="tooltip"] { z-index:40; left:auto; right:0; --tw-translate-x:0px; width:min(288px, calc(100vw - 48px)); }
-.om .uv-info-tooltip [role="tooltip"] > div { background:#fff; border-color:#e6e0f3; color:var(--ink-700); }
+.om .uv-info-tooltip [role="tooltip"] > div { background:var(--surface-raised); border-color:var(--line); color:var(--ink-700); }
 .om .uv-info-tooltip [role="tooltip"] :is(h3,p,span) { color:var(--ink-700); }
-.om .uv-info-tooltip [role="tooltip"] .absolute { pointer-events:none; background:#fff; }
+.om .uv-info-tooltip [role="tooltip"] .absolute { pointer-events:none; background:var(--surface-raised); }
 .om .uv-info-tooltip button > .absolute { background:transparent; }
 .om .om-primary:disabled, .om .om-source-keycap:disabled { transform:none; opacity:.45; cursor:not-allowed; }
 @media (max-width:700px) {

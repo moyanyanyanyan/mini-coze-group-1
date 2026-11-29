@@ -17,13 +17,13 @@
 .agentName { min-width: 0; flex: 1; font-size: 18px; font-weight: 650; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .agentSwitcher .agentTrigger { max-width: 100%; }
 .page .header { flex-wrap: nowrap; }
-.agentOptions { position: absolute; top: calc(100% + 8px); left: 0; z-index: 40; width: min(320px, calc(100vw - 100px)); max-height: 300px; overflow-y: auto; padding: 6px; border: 1px solid var(--line); border-radius: 12px; background: white; box-shadow: var(--shadow-md); }
+.agentOptions { position: absolute; top: calc(100% + 8px); left: 0; z-index: 40; width: min(320px, calc(100vw - 100px)); max-height: 300px; overflow-y: auto; padding: 6px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface-raised); box-shadow: var(--shadow-md); }
 .agentOption { display: flex; align-items: center; gap: 12px; padding: 10px; min-height: 44px; border-radius: 7px; cursor: pointer; }
 .agentOption span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; }
 .agentOption svg { width: 18px; height: 18px; flex: none; color: var(--violet-600); }
 .agentOptionActive { background: var(--violet-50); }
 .activity { flex: none; color: var(--ink-500); font-size: 12px; }
-.latestButton { position: absolute; bottom: calc(100% + 8px); left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 6px; white-space: nowrap; padding: 8px 12px; border: 1px solid var(--line); border-radius: 20px; color: var(--ink-700); background: white; box-shadow: var(--shadow-sm); }
+.latestButton { position: absolute; bottom: calc(100% + 8px); left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 6px; white-space: nowrap; padding: 8px 12px; border: 1px solid var(--line); border-radius: 20px; color: var(--ink-700); background: var(--surface-raised); box-shadow: var(--shadow-sm); }
 .latestButton svg { width: 16px; height: 16px; }
 .composerHint { text-align: center; font-size: 12px; color: var(--ink-500); }
 
@@ -50,7 +50,7 @@
   display: flex;
   flex-direction: column;
   border-right: 1px solid var(--line);
-  background: #f6f5fa;
+  background: var(--surface-muted);
 }
 
 .panelResize { position: absolute; inset: 0 -4px 0 auto; z-index: 25; width: 8px; cursor: col-resize; touch-action: none; }
@@ -564,9 +564,9 @@
 }
 
 .attachmentChipFailed {
-  border-color: #e6b4b4;
-  background: #fdf1f1;
-  color: #b42318;
+  border-color: var(--danger-200);
+  background: var(--danger-100);
+  color: var(--danger-700);
 }
 
 .attachmentName {
@@ -581,7 +581,7 @@
 }
 
 .attachmentChipFailed .attachmentMeta {
-  color: #b42318;
+  color: var(--danger-700);
 }
 
 .attachmentRemove {
@@ -607,7 +607,7 @@
 .attachmentError {
   flex-basis: 100%;
   margin: 0;
-  color: #b42318;
+  color: var(--danger-700);
   font-size: 12px;
 }
 
@@ -664,7 +664,7 @@
 
 .page.panelClosed { grid-template-columns: minmax(0, 1fr); }
 .panelClosed .conversationPanel { display: none; }
-.panelToggle, .panelClose { min-height: 40px; padding: 0 10px; border: 1px solid var(--line); border-radius: 8px; background: white; color: var(--ink-700); }
+.panelToggle, .panelClose { min-height: 40px; padding: 0 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface-raised); color: var(--ink-700); }
 .panelToggle svg, .panelClose svg, .newConversation svg { width: 18px; height: 18px; }
 .panelToggle, .panelClose { display: grid; place-items: center; flex: none; width: 40px; border-color: transparent; background: transparent; }
 .panelBackdrop { display: none; }
@@ -735,7 +735,7 @@
 .conversationPanel {
   background:
     linear-gradient(rgba(114, 88, 214, .035) 1px, transparent 1px),
-    #f7f5fa;
+    var(--surface-muted);
   background-size: 100% 58px;
 }
 .conversationHeader::before {
@@ -796,13 +796,13 @@
 .suggestions button:nth-child(3n) { border-color: rgba(246,138,114,.35); }
 .bubbleUser {
   border: 1px solid rgba(114, 88, 214, .12);
-  background: linear-gradient(135deg, #eee9fb, #f4f1fb);
+  background: linear-gradient(135deg, var(--violet-100), var(--violet-50));
   box-shadow: 0 5px 14px rgba(67, 47, 125, .05);
 }
 .bubbleAssistant {
   padding: 13px 17px;
   border: 1px solid var(--line);
-  background: rgba(255,255,255,.8);
+  background: var(--panel-bg);
   box-shadow: 0 7px 20px rgba(45, 35, 72, .04);
 }
 .composer {

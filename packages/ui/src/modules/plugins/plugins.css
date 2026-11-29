@@ -275,7 +275,7 @@
   min-height: 196px;
   border: 1px solid var(--line);
   border-radius: 12px;
-  background: linear-gradient(90deg, #f2f1f5 25%, #fafafd 40%, #f2f1f5 65%);
+  background: linear-gradient(90deg, var(--surface-muted) 25%, var(--surface-raised) 40%, var(--surface-muted) 65%);
   background-size: 300% 100%;
   animation: pm-shimmer 1.4s ease infinite;
 }
@@ -698,8 +698,8 @@
 }
 
 .pm-badge-warn {
-  color: #a05a00;
-  background: #fef3c7;
+  color: var(--warning-700);
+  background: var(--warning-100);
 }
 
 .pm-badge-error {
