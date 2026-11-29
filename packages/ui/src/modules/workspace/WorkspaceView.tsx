@@ -21,7 +21,7 @@ export interface WorkspaceViewProps {
 export function WorkspaceView({ recent, error, onRetry, createRoutes, LinkComponent }: WorkspaceViewProps) {
   return (
     <section className="feature-page workspace-home" aria-label="工作台">
-      <h1>工作台</h1>
+      <header className="page-heading"><h1 className="page-heading-title">工作台</h1></header>
       <nav className="home-actions" aria-label="快捷创建">
         <LinkComponent to={createRoutes.agent}>创建智能体</LinkComponent>
         <LinkComponent to={createRoutes.workflow}>创建工作流</LinkComponent>

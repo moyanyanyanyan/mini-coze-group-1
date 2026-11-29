@@ -1,13 +1,12 @@
 /* ============================================================
    插件市场页 —— 浅色主题，与 workspace 导航栏（violet 系）一致。
-   卡片白底、主色 --violet-600、边框 --line，背景透出工作台网格。
+   卡片白底、主色 --violet-600、边框 --line，背景透出统一的工作台渐变。
    ============================================================ */
 
 .plugins-page {
   min-height: 100%;
   color: var(--ink-900);
   padding-bottom: 64px;
-  background: radial-gradient(circle at 82% 3%,rgba(246,138,114,.07),transparent 25rem),#faf9fc;
 }
 
 .pm-eyebrow {
@@ -22,15 +21,6 @@
 
 /* ---------- Header（顶部条，样式对齐 landing/workspace 头） ---------- */
 
-.pm-header {
-  position: sticky;
-  top: 0;
-  z-index: 20;
-  border-bottom: 1px solid var(--line);
-  background: var(--panel-bg-strong);
-  backdrop-filter: blur(8px);
-}
-
 .pm-header-inner {
   display: flex;
   align-items: center;
@@ -39,7 +29,7 @@
   width: min(100%, var(--page-max));
   min-height: 92px;
   margin-inline: auto;
-  padding: 18px var(--page-gutter);
+  padding: var(--page-heading-space) var(--page-gutter);
 }
 
 .pm-header h1 {
@@ -59,8 +49,11 @@
 .pm-header-actions {
   display: flex;
   align-items: center;
+  justify-content: flex-end;
+  margin-bottom: 12px;
   flex: none;
 }
+.pm-header-actions .pm-button { min-height: 36px; padding: 0 14px; font-size: 13px; }
 
 /* ---------- 主体 ---------- */
 
@@ -75,7 +68,7 @@
   align-items: center;
   justify-content: space-between;
   gap: 16px;
-  padding: 24px 0 4px;
+  padding: 0 0 4px;
 }
 
 .pm-search {
@@ -426,12 +419,6 @@
   font-size: 12px;
 }
 
-.pm-button-header {
-  height: 34px;
-  padding: 0 15px;
-  font-size: 14px;
-}
-
 /* ---------- Toast ---------- */
 
 .pm-toast {
@@ -458,7 +445,7 @@
   display: grid;
   place-items: center;
   padding: 20px;
-  background: var(--ink-400);
+  background: rgb(0 0 0 / 24%);
 }
 
 .pm-modal {
@@ -640,10 +627,6 @@
     padding-left: 20px;
   }
 
-  .pm-button-header {
-    padding: 0 11px;
-    font-size: 13px;
-  }
 }
 
 @media (prefers-reduced-motion: reduce) {

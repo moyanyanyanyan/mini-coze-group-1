@@ -257,10 +257,10 @@ export function ModelManagementView({
   return (
     <section className="feature-page model-page">
       <div className="model-content">
-        <header className="model-heading">
+        <header className="model-heading page-heading">
           <div>
-            <h1>模型管理</h1>
-            <p>统一维护服务商与模型连接配置。API Key 加密入库，任何接口与日志都不会返回明文。</p>
+            <h1 className="page-heading-title">模型管理</h1>
+            <p className="page-heading-description">统一维护服务商与模型连接配置。API Key 加密入库，任何接口与日志都不会返回明文。</p>
           </div>
           <span className="model-protocol-chip">OpenAI 兼容协议</span>
         </header>

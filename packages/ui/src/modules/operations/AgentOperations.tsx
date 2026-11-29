@@ -230,8 +230,8 @@ export function Conversation(p: ContentProps & { agentId: string; conversationId
               const associated = runs.find(item => item.observed?.assistantMessageId === message.id);
               return <article className="om-turn" key={message.id}>
                 <div className={`om-replay-message ${message.role === 'user' ? 'is-user' : 'is-assistant'}`}>
-                  <span className="om-replay-avatar" aria-hidden="true">{message.role === 'user' ? '用' : '助'}</span>
-                  <div className="om-replay-body"><div className="om-speaker">{message.role === 'user' ? '用户' : '助手'} · {({ completed: '已完成', failed: '失败', cancelled: '已取消', running: '生成中', pending: '等待生成' } as Record<string,string>)[message.status] ?? message.status}</div><div className="om-answer">{message.role === 'assistant' ? <MarkdownMessage content={message.content || '没有已保存的正文'} /> : message.content || '没有已保存的正文'}</div></div>
+                  <span className="om-replay-avatar" aria-hidden="true"><Icon name={message.role === 'user' ? 'user' : 'bot'} /></span>
+                  <div className="om-replay-body"><div className="om-speaker">{message.role === 'user' ? '用户' : '助手'} · <span className={message.status === 'failed' ? 'om-failure-text' : undefined}>{({ completed: '已完成', failed: '失败', cancelled: '已取消', running: '生成中', pending: '等待生成' } as Record<string,string>)[message.status] ?? message.status}</span></div><div className="om-answer">{message.role === 'assistant' ? <MarkdownMessage content={message.content || '没有已保存的正文'} /> : message.content || '没有已保存的正文'}</div></div>
                 </div>
                 {associated ? <L className="om-run-link" to={`${conversationPath(agentId, conversationId)}?run=${associated.id}`} aria-expanded={expanded && run.id === associated.id}><Badge tone={associated.status}>{runLabels[associated.status]}</Badge><span>{duration(associated.durationMs)}</span><span>查看第 {runs.indexOf(associated) + 1} 轮执行链路</span></L>
                   : message.role === 'assistant' ? <p className="om-note">这条历史消息没有采集执行链路。</p> : null}
@@ -240,14 +240,14 @@ export function Conversation(p: ContentProps & { agentId: string; conversationId
               <article className={`om-turn${expanded && r.id === run.id ? ' is-selected' : ''}`} key={r.id}>
                 <div className="om-replay-time">第 {i + 1} 轮 · <time>{time(r.startedAt)}</time></div>
                 <div className="om-replay-message is-user">
-                  <span className="om-replay-avatar" aria-hidden="true">用</span>
+                  <span className="om-replay-avatar" aria-hidden="true"><Icon name="user" /></span>
                   <div className="om-replay-body">
                     <div className="om-speaker">用户</div>
                     <div className="om-bubble">{r.question}</div>
                   </div>
                 </div>
                 <div className="om-replay-message is-assistant">
-                  <span className="om-replay-avatar" aria-hidden="true">{data.agents.find((a) => a.id === agentId)!.name.slice(0, 1)}</span>
+                  <span className="om-replay-avatar" aria-hidden="true"><Icon name="bot" /></span>
                   <div className="om-replay-body">
                     <div className="om-speaker">{data.agents.find((a) => a.id === agentId)!.name}</div>
                     <div className="om-answer"><MarkdownMessage content={r.answer || (r.observed ? '当前没有已保存的回复内容。' : '本轮执行失败，没有生成回复。')} /></div>

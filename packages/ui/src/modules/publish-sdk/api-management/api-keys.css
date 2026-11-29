@@ -1,12 +1,11 @@
 
 .api-keys-page {
-  padding: clamp(36px, 5vw, 66px) clamp(22px, 5vw, 68px) 76px;
+  padding: var(--page-heading-space) var(--page-gutter) 76px;
   color: var(--ink-900);
-  background: radial-gradient(circle at 84% 4%,rgba(103,169,130,.07),transparent 25rem);
 }
 
 .api-keys-shell {
-  width: min(1160px, 100%);
+  width: min(var(--page-max), 100%);
   margin: 0 auto;
 }
 

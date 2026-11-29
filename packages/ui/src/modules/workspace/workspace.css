@@ -1,4 +1,4 @@
-.workspace-home { max-width: 1040px; margin-inline: auto; padding: var(--page-gutter); }
+.workspace-home { max-width: var(--page-max); margin-inline: auto; padding: var(--page-heading-space) var(--page-gutter); }
 .workspace-home h1 { font: bold clamp(30px, 4vw, 44px) var(--font-display); margin: 0 0 20px; }
 .workspace-home h2 { font-size: 21px; margin: 0 0 16px; }
 .home-actions, .home-links { display: flex; flex-wrap: wrap; gap: 12px; }

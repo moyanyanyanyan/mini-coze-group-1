@@ -7,7 +7,7 @@
 .wf-editor-page {
   color: var(--ink-900);
   font-family: inherit;
-  background: var(--wf-bg);
+  background: transparent;
   box-sizing: border-box;
   height: 100%;
   min-height: 100%;

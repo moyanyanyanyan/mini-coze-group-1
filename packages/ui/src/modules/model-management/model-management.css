@@ -1,5 +1,5 @@
-.model-page { padding: 34px clamp(20px, 4vw, 56px); }
-.model-content { max-width: 1500px; margin: 0 auto; }
+.model-page { padding: var(--page-heading-space) var(--page-gutter); }
+.model-content { max-width: var(--page-max); margin: 0 auto; }
 .model-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 20px; margin-bottom: 18px; }
 .model-heading h1 { margin: 0; font-size: clamp(24px, 2vw, 32px); letter-spacing: -.035em; }
 .model-heading p { max-width: 780px; margin: 8px 0 0; color: var(--ink-500); font-size: 13px; line-height: 1.6; }

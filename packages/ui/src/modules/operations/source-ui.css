@@ -1,86 +1,26 @@
 /* 基于原作源码；仅作用于运行管理。原作编号、配色与结构适配见 SOURCE-UI.md。 */
-/* 02 · From Uiverse.io by another-kennyotsu — sharp-fox-30。 */
+/* 刷新按钮保留文字与状态反馈，去掉键帽的多层边框、阴影和底线。 */
 .om .om-source-keycap {
-  transition: 180ms ease-in-out;
-  position: relative;
-  display: flex;
-  flex-direction: row;
+  display: inline-flex;
+  align-items: center;
   justify-content: center;
-  width: auto;
-  height: 46px;
-  background: linear-gradient(#ffffff, #ded9ea);
-  border-radius: 10px;
-  box-shadow: 0 2px 4px #3024430d, inset -3px 0 4px rgba(196, 196, 196, 0.12), inset 0 -3px 4px rgba(134, 134, 134, 0.08);
-}
-
-.om .om-source-keycap::before {
-  transition: 180ms ease-in-out;
-  content: '';
-  position: absolute;
-  top: 3px;
-  left: 3px;
-  bottom: 7px;
-  right: 8px;
-  background: linear-gradient(90deg, #f1eef7, #ffffff);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.6),
-  1px 2px 3px rgba(48, 36, 67, 0.06);
-  border-radius: 10px;
-  border-left: 1px solid #0004;
-  border-top: 1px solid #0004;
-  border-right: 1px solid #0004;
-  border-bottom: 1px solid #0004;
-}
-
-.om .om-source-keycap:active {
-  box-shadow: 0 1px 2px #30244308, inset 0 -2px 3px rgba(134, 134, 134, 0.08);
-}
-
-.om .om-source-keycap:active::before {
-  transition: 180ms ease-in-out;
-  top: 3px;
-  left: 1px;
-  bottom: 7px;
-  right: 6px;
-  filter: brightness(0.95);
-}
-
-.om .om-source-keycap i {
-  position: absolute;
-  bottom: 9px;
-  height: 4px;
-  width: 24px;
+  min-width: 104px;
+  min-height: 36px;
+  padding: 7px 14px;
+  border: 1px solid var(--violet-200);
   border-radius: 8px;
-  background: rgb(179, 179, 179);
+  color: var(--violet-700);
+  background: var(--om-panel-bg);
+  box-shadow: none;
+  transition: background-color 160ms ease, border-color 160ms ease;
 }
+.om .om-source-keycap::before, .om .om-source-keycap i { display: none; }
+.om .om-source-keycap > span { display: flex; align-items: center; gap: 8px; }
+.om .om-source-keycap:not(:disabled):hover { background: var(--violet-50); border-color: var(--violet-300); }
+.om .om-source-keycap:active { box-shadow: none; }
+.om .om-source-keycap:disabled { opacity: .45; cursor: not-allowed; }
 
-.om .om-source-keycap > span {
-  list-style: none;
-  position: absolute;
-  font-size: medium;
-  font-family: Arial, Helvetica, sans-serif;
-  font-style: normal;
-  margin-top: 0;
-}
-
-.om .om-source-keycap { min-width: 116px; padding: 6px 18px 12px; border: 0; align-items:center; }
-.om .om-source-keycap > span { position:relative; display:flex; align-items:center; gap:8px; z-index:1; font:inherit; }
-.om .om-source-keycap i { height:2px; width:16px; background:#c4bdd7; }
-
-/* From Uiverse.io by Sujitkavaiya - Tags: card */
-.om .om-panel {
-
-
- background: rgb(255, 255, 255);
- border-radius: 0.4em;
- box-shadow: 0.3em 0.3em 0.7em #00000015;
- transition: border 0.5s cubic-bezier(0.175, 0.885, 0.32, 1.275);
- border: rgb(250, 250, 250) 0.2em solid;
-}
-
-.om .om-panel:hover {
- border: var(--violet-300) 0.2em solid;
-}
-
+.om .om-source-keycap:not(:disabled):hover { background: var(--violet-50); border-color: var(--violet-300); }
 
 /* From Uiverse.io by Kilian-DM - Tags: 3d, button */
 .om .om-primary {

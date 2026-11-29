@@ -105,10 +105,10 @@ export function PageHeader({
   action?: ReactNode;
 }) {
   return (
-    <header className="om-page-head">
+    <header className="om-page-head page-heading">
       <div>
-        <h1>{title}</h1>
-        {description && <p>{description}</p>}
+        <h1 className="page-heading-title">{title}</h1>
+        {description && <p className="page-heading-description">{description}</p>}
       </div>
       {action}
     </header>
@@ -304,7 +304,7 @@ export function Stages({
           <div>
             <div className="om-stage-title">
               <strong>{s.name}</strong>
-              <span>
+              <span className={s.status === 'failed' ? 'om-failure-text' : undefined}>
                 {s.status === 'interrupted' ? `中断 · ${duration(s.durationMs)}` : s.status === 'failed' ? `失败 · ${duration(s.durationMs)}` : s.status === 'pending'
                   ? '未执行'
                   : s.status === 'running'

@@ -61,10 +61,10 @@ export function WorkflowListContent({
     <section className="wf-list-page" aria-label="工作流列表">
       {confirmation}
       {notice && <div className="wf-notice wf-feedback-fixed" role="alert"><span>{notice}</span><button className="wf-btn wf-btn-outline" onClick={() => setNotice('')}>关闭提示</button></div>}
-      <header className="wf-list-header">
+      <header className="wf-list-header page-heading">
         <div>
-          <h1>工作流</h1>
-          <p className="wf-list-subtitle">编排并运行智能体流程</p>
+          <h1 className="page-heading-title">工作流</h1>
+          <p className="wf-list-subtitle page-heading-description">编排并运行智能体流程</p>
         </div>
         <div className="wf-list-actions">
           <input
