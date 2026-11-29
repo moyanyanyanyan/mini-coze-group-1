@@ -5,7 +5,11 @@ import { Icon } from '../../../components';
 import type { LoopNodeData } from '../types/workflow';
 import { LlmNode } from './nodes/LlmNode';
 import { ConditionNode } from './nodes/ConditionNode';
-const nodeTypes = { llm: LlmNode, condition: ConditionNode };
+import { KnowledgeNode } from './nodes/KnowledgeNode';
+import { PluginNode } from './nodes/PluginNode';
+const nodeTypes = { llm: LlmNode, knowledge: KnowledgeNode, plugin: PluginNode, condition: ConditionNode };
+
+export type LoopBodyNodeType = 'llm' | 'knowledge' | 'plugin' | 'condition';
 
 export interface LoopBodyCanvasProps {
   propertyPanel: React.ReactNode;
@@ -18,7 +22,7 @@ export interface LoopBodyCanvasProps {
   setSelectedId: (value: string | null) => void;
   onClose: () => void;
   handleClose: () => void;
-  handleAddNode: (type: 'llm' | 'condition') => void;
+  handleAddNode: (type: LoopBodyNodeType) => void;
   onNodesChange: OnNodesChange;
   onEdgesChange: OnEdgesChange;
   onConnect: (connection: Connection) => void;
@@ -67,7 +71,7 @@ export function LoopBodyCanvas({
         <div className="wf-loop-editor-body">
           <aside className="wf-node-palette">
             <div className="wf-palette-title">循环体节点</div>
-            <div className="wf-palette-hint">只能放 LLM / 条件</div>
+            <div className="wf-palette-hint">只能放 LLM / 知识库 / 插件 / 条件</div>
             <button
               className="wf-palette-item"
               onClick={() => handleAddNode('llm')}
@@ -81,6 +85,30 @@ export function LoopBodyCanvas({
               <span className="wf-palette-text">
                 <span className="wf-palette-label">LLM</span>
                 <span className="wf-palette-desc">大模型调用</span>
+              </span>
+            </button>
+            <button
+              className="wf-palette-item"
+              onClick={() => handleAddNode('knowledge')}
+            >
+              <span className="wf-palette-icon" style={{ background: '#0f766e' }}>
+                <Icon name="workflow" />
+              </span>
+              <span className="wf-palette-text">
+                <span className="wf-palette-label">知识库检索</span>
+                <span className="wf-palette-desc">检索并传递上下文</span>
+              </span>
+            </button>
+            <button
+              className="wf-palette-item"
+              onClick={() => handleAddNode('plugin')}
+            >
+              <span className="wf-palette-icon" style={{ background: '#c2410c' }}>
+                <Icon name="plug" />
+              </span>
+              <span className="wf-palette-text">
+                <span className="wf-palette-label">插件</span>
+                <span className="wf-palette-desc">调用插件工具</span>
               </span>
             </button>
             <button

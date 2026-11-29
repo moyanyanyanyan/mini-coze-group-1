@@ -8,11 +8,17 @@ import type {
   EndNodeData,
   LoopNodeData,
   LlmNodeData,
+  KnowledgeNodeData,
+  KnowledgeBaseOption,
+  PluginNodeData,
+  PluginToolOption,
 } from '../types/workflow';
 import { StartPanel } from './panels/StartPanel';
 import { LlmPanel } from './panels/LlmPanel';
 import { EndPanel } from './panels/EndPanel';
 import { LoopPanel } from './panels/LoopPanel';
+import { KnowledgePanel } from './panels/KnowledgePanel';
+import { PluginPanel } from './panels/PluginPanel';
 import type { UpstreamField } from '../types/fields';
 
 interface Props {
@@ -20,8 +26,12 @@ interface Props {
   node: Node | null;
   upstream: UpstreamField[];
   outputCandidates: UpstreamField[][];
-  bodyCandidates: { ref: string }[];
+  bodyCandidates: { ref: string; type: string }[];
   conditionPanel: React.ReactNode;
+  knowledgeBases: KnowledgeBaseOption[];
+  knowledgeBasesError?: string;
+  pluginTools: PluginToolOption[];
+  pluginToolsError?: string;
   onChange: (nodeId: string, data: NodeData) => void;
   onDelete: (nodeId: string) => void;
   onEditLoopBody?: (loopId: string) => void;
@@ -32,11 +42,14 @@ const TYPE_LABEL: Record<string, string> = {
   llm: 'LLM',
   condition: '条件分支',
   loop: '循环',
+  knowledge: '知识库检索',
+  plugin: '插件',
   end: '结束',
 };
 
 export function PropertyPanel({
   node, upstream, outputCandidates, bodyCandidates, conditionPanel, onChange, onDelete, onEditLoopBody, onClose,
+  knowledgeBases, knowledgeBasesError, pluginTools, pluginToolsError,
 }: Props) {
   const panel = useRef<HTMLElement>(null);
   const drawer = !!onClose && typeof window !== 'undefined' && window.innerWidth < 1200;
@@ -79,6 +92,25 @@ export function PropertyPanel({
           <LlmPanel
             data={data as LlmNodeData}
             upstream={upstream}
+            onChange={handleChange}
+          />
+        )}
+        {node.type === 'knowledge' && (
+          <KnowledgePanel
+            data={data as KnowledgeNodeData}
+            upstream={upstream}
+            knowledgeBases={knowledgeBases}
+            knowledgeBasesError={knowledgeBasesError}
+            onChange={handleChange}
+          />
+        )}
+        {node.type === 'plugin' && (
+          <PluginPanel
+            key={node.id}
+            data={data as PluginNodeData}
+            upstream={upstream}
+            pluginTools={pluginTools}
+            pluginToolsError={pluginToolsError}
             onChange={handleChange}
           />
         )}

@@ -1,6 +1,6 @@
 // 工作流画布与运行结果的展示契约；应用 API 类型独立维护。
 
-export type NodeType = 'start' | 'llm' | 'end' | 'condition' | 'loop';
+export type NodeType = 'start' | 'llm' | 'knowledge' | 'plugin' | 'end' | 'condition' | 'loop';
 
 export type FieldType =
   | 'string'
@@ -33,6 +33,47 @@ export interface LlmNodeData {
   systemPrompt?: string;
   userPromptTemplate: string;
   outputs?: Array<{ name: 'text'; type: 'string' }>;
+}
+
+export interface KnowledgeNodeData {
+  label?: string;
+  query: string;
+  queryMode?: 'reference' | 'literal';
+  knowledgeBaseIds: string[];
+  topK?: number;
+  minScore?: number;
+  outputs?: Array<{ name: string; type: FieldType }>;
+}
+
+/** 面板可选的知识库。 */
+export interface KnowledgeBaseOption {
+  id: string;
+  name: string;
+}
+
+// ---------- Plugin ----------
+export type PluginInput =
+  | { mode: 'reference'; value: string }
+  | { mode: 'literal'; value: string | number | boolean };
+
+export interface PluginNodeData {
+  label?: string;
+  pluginId: string;
+  toolName: string;
+  inputs: Record<string, PluginInput>;
+  outputs?: Array<{ name: 'text'; type: 'string' }>;
+}
+
+/** 插件目录中的一个工具，parameters 为 JSON Schema。 */
+export interface PluginToolOption {
+  pluginId: string;
+  pluginTitle: string;
+  name: string;
+  description: string;
+  parameters: {
+    properties?: Record<string, { type?: string; description?: string }>;
+    required?: string[];
+  };
 }
 
 // ---------- End ----------
@@ -110,6 +151,8 @@ export interface LoopNodeData {
 export type NodeData =
   | StartNodeData
   | LlmNodeData
+  | KnowledgeNodeData
+  | PluginNodeData
   | EndNodeData
   | ConditionNodeData
   | LoopNodeData;

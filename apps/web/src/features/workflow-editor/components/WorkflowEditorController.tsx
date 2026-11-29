@@ -1,5 +1,6 @@
 import { getNodeOutputs } from '../utils/upstream';
-import { PropertyPanelController } from './PropertyPanelController';
+import { PropertyPanelController, type PanelResources } from './PropertyPanelController';
+import { loadKnowledgeBases, loadPluginTools } from '../services/resources';
 import { WorkflowEditorCanvas } from '@minicoze/ui/workflow-editor';
 // src/features/workflow-editor/components/WorkflowEditorController.tsx
 import React from 'react';
@@ -77,6 +78,32 @@ function defaultDataFor(type: NodeType): NodeData {
       outputs: [{ name: 'text', type: 'string' }],
     };
   }
+  if (type === 'knowledge') {
+    return {
+      label: '知识库检索',
+      query: '',
+      queryMode: 'reference',
+      knowledgeBaseIds: [],
+      topK: 5,
+      minScore: 0.3,
+      outputs: [
+        { name: 'context', type: 'string' },
+        { name: 'hasHit', type: 'boolean' },
+        { name: 'hitCount', type: 'number' },
+        { name: 'documentIds', type: 'array<string>' },
+        { name: 'chunkIds', type: 'array<string>' },
+      ],
+    };
+  }
+  if (type === 'plugin') {
+    return {
+      label: '插件',
+      pluginId: '',
+      toolName: '',
+      inputs: {},
+      outputs: [{ name: 'text', type: 'string' }],
+    };
+  }
   if (type === 'condition') {
     const branches: ConditionBranch[] = [
       { id: 'b1', logic: 'and', conditions: [] },
@@ -127,9 +154,28 @@ function WorkflowEditorInner({ workflowId }: Props) {
   }>({ valid: true, errors: [] });
 
   const [editingLoopId, setEditingLoopId] = useState<string | null>(null);
+  const [workspaceId, setWorkspaceId] = useState<string | null>(null);
+  const [resources, setResources] = useState<PanelResources>({ knowledgeBases: [], pluginTools: [] });
+
+  // 两份列表互不影响：任一加载失败只在对应面板提示。
+  useEffect(() => {
+    if (!workspaceId) return;
+    let cancelled = false;
+    loadKnowledgeBases(workspaceId).then(
+      (knowledgeBases) => !cancelled && setResources((r) => ({ ...r, knowledgeBases, knowledgeBasesError: undefined })),
+      (e: Error) => !cancelled && setResources((r) => ({ ...r, knowledgeBasesError: `知识库列表加载失败：${e.message}` })),
+    );
+    loadPluginTools().then(
+      (pluginTools) => !cancelled && setResources((r) => ({ ...r, pluginTools, pluginToolsError: undefined })),
+      (e: Error) => !cancelled && setResources((r) => ({ ...r, pluginToolsError: `插件目录加载失败：${e.message}` })),
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [workspaceId]);
 
   const handleValidate = async () => {
-    const feErrors = frontendValidate(nodes, edges);
+    const feErrors = frontendValidate(nodes, edges, resources.pluginTools);
     if (feErrors.length > 0) {
       setValidationResult({ valid: false, errors: feErrors });
       setValidationOpen(true);
@@ -161,6 +207,7 @@ function WorkflowEditorInner({ workflowId }: Props) {
         const wf = await getWorkflow(workflowId);
         if (cancelled) return;
         setWorkflowName(wf.name);
+        setWorkspaceId(wf.workspaceId);
         if (wf.draftDefinition) {
           const flow = definitionToFlow(wf.draftDefinition);
           setNodes(flow.nodes);
@@ -392,7 +439,7 @@ function WorkflowEditorInner({ workflowId }: Props) {
       }
     }
 
-    const feErrors = frontendValidate(nodes, edges);
+    const feErrors = frontendValidate(nodes, edges, resources.pluginTools);
     if (feErrors.length > 0) {
       setValidationResult({ valid: false, errors: feErrors });
       setValidationOpen(true);
@@ -477,6 +524,7 @@ function WorkflowEditorInner({ workflowId }: Props) {
         loopData={loopData}
         mainNodes={nodes}
         mainEdges={edges}
+        resources={resources}
         onChange={(newData) => handleNodeChange(editingLoopId, newData)}
         onClose={() => setEditingLoopId(null)}
       />
@@ -503,6 +551,7 @@ function WorkflowEditorInner({ workflowId }: Props) {
         node={selectedNode}
         nodes={nodes}
         edges={edges}
+        resources={resources}
         onChange={handleNodeChange}
         onDelete={handleNodeDelete}
         onEditLoopBody={(loopId) => setEditingLoopId(loopId)}

@@ -20,6 +20,7 @@ class RunBody(ValidateBody):
     input: dict[str, Any] = Field(default_factory=dict)
     actor: Actor | None = None
     globalPrompt: GlobalPrompt = ""
+    context: dict[str, Any] = Field(default_factory=dict)
 
 
 @router.post("/validate")
@@ -42,4 +43,14 @@ async def run_workflow(body: RunBody, request: Request):
     if errors:
         raise HTTPException(400, detail=errors)
     provider = getattr(request.app.state, "workflow_complete", None)
-    return await execute(body.definition, body.input, RuntimeAdapter(provider, global_prompt=body.globalPrompt))
+    return await execute(
+        body.definition,
+        body.input,
+        RuntimeAdapter(
+            provider,
+            getattr(request.app.state, "workflow_retrieve", None),
+            body.context,
+            getattr(request.app.state, "workflow_call_tool", None),
+            global_prompt=body.globalPrompt,
+        ),
+    )

@@ -1,5 +1,5 @@
-import { PropertyPanelController } from './PropertyPanelController';
-import { LoopBodyCanvas } from '@minicoze/ui/workflow-editor';
+import { PropertyPanelController, type PanelResources } from './PropertyPanelController';
+import { LoopBodyCanvas, type LoopBodyNodeType } from '@minicoze/ui/workflow-editor';
 // src/features/workflow-editor/components/LoopBodyController.tsx
 import React from 'react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
@@ -20,12 +20,14 @@ import type {
   NodeType,
 } from '../types/workflow';
 import { getNodeOutputs, getUpstreamNodes, type LoopContext } from '../utils/upstream';
+import type { KnowledgeNodeData, PluginNodeData } from '../types/workflow';
 
 interface Props {
   loopId: string;
   loopData: LoopNodeData;
   mainNodes: Node[];
   mainEdges: Edge[];
+  resources: PanelResources;
   onChange: (data: LoopNodeData) => void;
   onClose: () => void;
 }
@@ -44,7 +46,7 @@ function collectAllIds(mainNodes: Node[], currentNodeId: string | null = null): 
   return used;
 }
 
-function defaultBodyNodeData(type: 'llm' | 'condition'): NodeData {
+function defaultBodyNodeData(type: LoopBodyNodeType): NodeData {
   if (type === 'llm') {
     return {
       label: 'LLM',
@@ -56,6 +58,27 @@ function defaultBodyNodeData(type: 'llm' | 'condition'): NodeData {
       outputs: [{ name: 'text', type: 'string' }],
     };
   }
+  if (type === 'knowledge') {
+    const data: KnowledgeNodeData = {
+      label: '知识库检索',
+      query: '',
+      queryMode: 'reference',
+      knowledgeBaseIds: [],
+      topK: 5,
+      minScore: 0.3,
+    };
+    return data;
+  }
+  if (type === 'plugin') {
+    const data: PluginNodeData = {
+      label: '插件',
+      pluginId: '',
+      toolName: '',
+      inputs: {},
+      outputs: [{ name: 'text', type: 'string' }],
+    };
+    return data;
+  }
   return {
     label: '条件判断',
     branches: [{ id: 'b1', logic: 'and', conditions: [] }],
@@ -63,7 +86,7 @@ function defaultBodyNodeData(type: 'llm' | 'condition'): NodeData {
 }
 
 function LoopBodyEditorInner({
-  loopId, loopData, mainNodes, mainEdges, onChange, onClose,
+  loopId, loopData, mainNodes, mainEdges, resources, onChange, onClose,
 }: Props) {
   const reactFlow = useReactFlow();
 
@@ -106,7 +129,7 @@ function LoopBodyEditorInner({
   }, [nodes.length, reactFlow]);
 
   const handleAddNode = useCallback(
-    (type: 'llm' | 'condition') => {
+    (type: LoopBodyNodeType) => {
       const allUsed = collectAllIds(mainNodes);
       nodes.forEach((n) => allUsed.add(n.id));
 
@@ -206,9 +229,10 @@ function LoopBodyEditorInner({
     () => ({
       loopId,
       mode: loopData.mode,
+      items: loopData.items,
       externalNodes: loopUpstreamNodes,
     }),
-    [loopId, loopData.mode, loopUpstreamNodes],
+    [loopId, loopData.mode, loopData.items, loopUpstreamNodes],
   );
 
   // 关闭：校验 + 同步回主画布
@@ -255,6 +279,7 @@ function LoopBodyEditorInner({
         nodes={nodes}
         edges={edges}
         loopContext={loopContext}
+        resources={resources}
         onChange={handleNodeChange}
         onDelete={handleNodeDelete}
           />

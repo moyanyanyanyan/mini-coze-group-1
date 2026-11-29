@@ -28,12 +28,16 @@ export class KnowledgeRetrievalService {
   constructor(private readonly prisma: PrismaService, private readonly embedding: EmbeddingClient) {}
 
   // The caller must first verify actor, agent, workspace and binding permissions.
-  async searchAuthorized(knowledgeBaseIds: string[], query: string, topK = 5): Promise<{ status: 'HIT' | 'NO_HIT'; hits: KnowledgeHit[] }> {
+  // minScore 供工作流节点过滤低分片段；Agent 聊天检索不传，行为不变。
+  async searchAuthorized(knowledgeBaseIds: string[], query: string, topK = 5, minScore?: number): Promise<{ status: 'HIT' | 'NO_HIT'; hits: KnowledgeHit[] }> {
     if (typeof query !== 'string' || !query.trim() || Array.from(query).length > 8000) {
       throw new BadRequestException('问题长度必须为 1～8000 字符');
     }
     try {
-      return await this.performSearch(knowledgeBaseIds, query.trim(), topK);
+      const result = await this.performSearch(knowledgeBaseIds, query.trim(), topK);
+      if (minScore === undefined) {return result;}
+      const hits = result.hits.filter((hit) => hit.score >= minScore);
+      return { status: hits.length ? 'HIT' : 'NO_HIT', hits };
     } catch (error) {
       if (error instanceof ForbiddenException || error instanceof ServiceUnavailableException) {throw error;}
       throw new ServiceUnavailableException('知识库检索服务不可用');
@@ -42,7 +46,8 @@ export class KnowledgeRetrievalService {
 
   private async performSearch(knowledgeBaseIds: string[], query: string, topK: number): Promise<{ status: 'HIT' | 'NO_HIT'; hits: KnowledgeHit[] }> {
     const ids = [...new Set(knowledgeBaseIds)];
-    if (ids.length !== knowledgeBaseIds.length || ids.length === 0 || topK !== 5) {
+    // Agent 入口的 DTO 固定 topK=5；工作流入口允许 1～5。
+    if (ids.length !== knowledgeBaseIds.length || ids.length === 0 || !Number.isInteger(topK) || topK < 1 || topK > 5) {
       throw new ForbiddenException('知识库检索范围无效');
     }
     const bases = await this.prisma.knowledgeBase.findMany({

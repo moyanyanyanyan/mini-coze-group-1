@@ -1115,6 +1115,8 @@
 /* ---------- 新节点卡片颜色 ---------- */
 .wf-node-condition { border-left: 3px solid var(--wf-warning); }
 .wf-node-loop      { border-left: 3px solid #0ea5e9; }
+.wf-node-knowledge { border-left: 3px solid #0f766e; }
+.wf-node-plugin    { border-left: 3px solid #c2410c; }
 
 /* ---------- 条件分支面板 ---------- */
 .wf-branch-card {
