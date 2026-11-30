@@ -25,6 +25,8 @@ class StageRecorder:
         except BaseException as exc:
             stage.status = "failed"
             stage.errorCode = getattr(exc, "code", "STAGE_FAILED")
+            if getattr(exc, 'usage', None) is not None:
+                stage.usage = exc.usage
             raise
         else:
             if stage.status == "running":
@@ -32,8 +34,8 @@ class StageRecorder:
         finally:
             stage.durationMs = max(0, round((perf_counter() - started) * 1000))
 
-    async def model(self, source, model, round_number):
-        with self.measure("model", model=model, round=round_number) as stage:
+    async def model(self, source, model, round_number, *, purpose=None):
+        with self.measure("model", model=model, round=round_number, purpose=purpose) as stage:
             async with aclosing(source) as events:
                 async for item in events:
                     if not isinstance(item, str):

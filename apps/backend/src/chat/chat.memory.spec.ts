@@ -2,9 +2,9 @@ import { NotFoundException } from '@nestjs/common';
 import { ChatService } from './chat.service';
 
 function setup() {
-  const prisma = { message: { findMany: jest.fn().mockResolvedValue([]) } };
+  const prisma = { user: { findUnique: jest.fn().mockResolvedValue({ globalPrompt: null }) }, message: { findMany: jest.fn().mockResolvedValue([]) } };
   const conversations = { assertOwned: jest.fn().mockResolvedValue({ agentId: 'agent' }) };
-  const agents = { getAgentConfig: jest.fn().mockResolvedValue({ contextLimit: 20, systemPrompt: '约束', maxTokens: 128 }) };
+  const agents = { getAgentConfig: jest.fn().mockResolvedValue({ knowledgeBaseIds: [], contextLimit: 20, systemPrompt: '约束', maxTokens: 128 }) };
   const runtime = { previewContext: jest.fn(async (input: { history: unknown[] }) => ({ tokenLimit: 1024,
     estimatedInputTokens: 100, reservedOutputTokens: 128, remainingTokens: 796, droppedTurns: 0, history: input.history })) };
   const service = new ChatService(prisma as never, conversations as never, {} as never, runtime as never, agents as never);
@@ -36,7 +36,7 @@ it('复用历史窗口和附件正文，遵守智能体配置，不返回模型�
 
 it('关闭历史时不读取历史，剩余额度以 Runtime 实际预算为准', async () => {
   const { service, agents, prisma } = setup();
-  agents.getAgentConfig.mockResolvedValue({ contextLimit: 0, systemPrompt: '约束', maxTokens: 128 });
+  agents.getAgentConfig.mockResolvedValue({ knowledgeBaseIds: [], contextLimit: 0, systemPrompt: '约束', maxTokens: 128 });
   expect(await service.memory('conversation', 'owner')).toMatchObject({ effectiveTurns: 0, retainedTurns: 0, remainingTokens: 796 });
   expect(prisma.message.findMany).not.toHaveBeenCalled();
 });

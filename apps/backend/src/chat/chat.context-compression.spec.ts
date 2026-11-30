@@ -60,15 +60,15 @@ it('关闭历史后不使用摘要，不读取历史也不调用压缩', async (
   expect(runtime.compressContext).not.toHaveBeenCalled();
 });
 
-it('接近 Token 预算时提前压缩，较长消息分批处理而不截断原文', async () => {
+it('较长的早期历史分批压缩，保留最近轮次且不截断待压缩原文', async () => {
   const { context, prisma, runtime } = setup(2);
   const messages = rows(2, '原神'.repeat(2300));
   prisma.message.findMany.mockResolvedValue(messages);
-  const result = await context({}, true, 100, '代码'.repeat(3000));
+  const result = await context({}, true, 1, '代码'.repeat(3000));
   expect(runtime.compressContext.mock.calls.length).toBeGreaterThan(1);
   expect(runtime.compressContext.mock.calls.flatMap(call => call[0].messages).map((item: { content: string }) => item.content).join(''))
-    .toBe(messages.map(item => item.content).join(''));
-  expect(result.history).toHaveLength(0);
+    .toBe(messages.slice(0, 2).map(item => item.content).join(''));
+  expect(result.history).toHaveLength(2);
 });
 
 it('并发更新失败时拒绝覆盖别的请求保存的摘要', async () => {

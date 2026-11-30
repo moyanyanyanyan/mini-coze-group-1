@@ -68,6 +68,7 @@ function ConversationRow({ conversation, agentName, selected, disabled, onSelect
 }
 
 interface ConversationHistoryProps {
+  onCreate: (agentId: string) => void;
   conversations: ChatConversationItem[];
   agents: ChatAgentOption[];
   conversationId: string | null;
@@ -77,7 +78,7 @@ interface ConversationHistoryProps {
   onRename: (id: string, title: string) => Promise<boolean>;
 }
 
-export function ConversationHistory({ conversations, agents, conversationId, disabled, onSelect, onDelete, onRename }: ConversationHistoryProps) {
+export function ConversationHistory({ conversations, agents, conversationId, disabled, onSelect, onDelete, onRename, onCreate }: ConversationHistoryProps) {
   const [query, setQuery] = useState('');
   const [expanded, setExpanded] = useState(savedExpandedGroups);
   const groups = useMemo(() => groupConversations(agents, conversations), [agents, conversations]);
@@ -112,16 +113,34 @@ export function ConversationHistory({ conversations, agents, conversationId, dis
       </div> : groups.map((group, index) => {
         const open = expanded[group.id] ?? group.id === selectedGroupId;
         const panelId = `conversation-group-${index}`;
+        const agent = agents.find((item) => item.id === group.id);
         return <section key={group.id} className={styles.historyGroup}>
-          <HistoryPreview title={group.name}>
-          <button type="button" className={styles.historyGroupTrigger} aria-expanded={open} aria-controls={panelId}
-            onClick={() => setExpanded((previous) => ({ ...previous, [group.id]: !open }))}>
-            <Icon name="bot" className={styles.historyAgentIcon} />
-            <span className={styles.historyTitleViewport}><span className={styles.historyGroupName} data-history-title>{group.name}</span></span>
-            <span className={styles.historyGroupCount} aria-label={`${group.conversations.length} 条对话`}>{group.conversations.length}</span>
-            <Icon name="chevronDown" className={`${styles.historyGroupChevron}${open ? ` ${styles.historyGroupChevronOpen}` : ''}`} />
-          </button>
-          </HistoryPreview>
+          <div className={styles.historyGroupHeader}>
+            <HistoryPreview title={group.name} className={styles.historyGroupLabel}>
+              <button type="button" className={styles.historyGroupTrigger} aria-expanded={open} aria-controls={panelId}
+                onClick={() => setExpanded((previous) => ({ ...previous, [group.id]: !open }))}>
+                <Icon name="chevronDown" className={`${styles.historyGroupChevron}${open ? ` ${styles.historyGroupChevronOpen}` : ''}`} />
+                <Icon name="bot" className={styles.historyAgentIcon} />
+                <span className={styles.historyTitleViewport}><span className={styles.historyGroupName} data-history-title>{group.name}</span></span>
+                <span className={styles.historyGroupCount} aria-label={`${group.conversations.length} 条对话`}>{group.conversations.length}</span>
+              </button>
+            </HistoryPreview>
+            <div className={styles.historyGroupActions}>
+            <ActionMenu floating menuClassName={styles.conversationMenu} label={`智能体对话操作：${group.name}`}>
+              <button type="button" onClick={() => setExpanded((previous) => ({ ...previous, [group.id]: !open }))}>
+                {open ? '收起历史对话' : '展开历史对话'}
+              </button>
+              <button type="button" disabled={disabled || !group.conversations.length}
+                onClick={() => select(group.conversations[0].id, group.id)}>打开最近对话</button>
+            </ActionMenu>
+            {agent && <button type="button" className={styles.historyGroupCreate}
+              aria-label={`与${group.name}新建对话`} title={`与${group.name}新建对话`}
+              disabled={disabled || agent.status === 'ARCHIVED'} onClick={() => {
+                setExpanded((previous) => ({ ...previous, [group.id]: true }));
+                onCreate(group.id);
+              }}><Icon name="edit" /></button>}
+            </div>
+          </div>
           <div id={panelId} className={`${styles.historyGroupPanel}${open ? ` ${styles.historyGroupPanelOpen}` : ''}`}
             aria-hidden={!open} inert={!open}>
             <div className={styles.historyGroupContent}>

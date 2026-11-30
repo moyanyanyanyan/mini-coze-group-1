@@ -29,7 +29,7 @@ export interface AgentChatViewProps {
   agents: ChatAgentOption[];
   selectedAgentId: string;
   messages: ChatMessageView[];
-  citationsByMessage: Record<string, { title: string }[]>;
+  retrievalStatus: string | null;
   streamingId: string | null;
   generationPhase: 'connecting' | 'thinking' | 'generating' | null;
   contextUsage: ContextUsageSnapshot;
@@ -44,7 +44,7 @@ export interface AgentChatViewProps {
   confirmation: ReactNode;
   LinkComponent: LinkComponentType;
   createAgentRoute: string;
-  handleNewConversation: () => void;
+  handleNewConversation: (agentId: string) => void;
   handleConversationChange: (id: string) => void;
   handleDeleteConversation: (id: string) => void;
   handleRenameConversation: (id: string, title: string) => Promise<boolean>;
@@ -60,7 +60,7 @@ export interface AgentChatViewProps {
 }
 
 export function AgentChatView({
-  conversationId, conversations, agents, selectedAgentId, messages, citationsByMessage,
+  conversationId, conversations, agents, selectedAgentId, messages, retrievalStatus,
   streamingId, generationPhase, contextUsage, sendError, needsAgent, bootError, switching, suggestedPrompts, viewport,
   confirmation, LinkComponent, createAgentRoute, handleNewConversation, handleConversationChange,
   handleDeleteConversation, handleRenameConversation, handleAgentChange, handleSend, handleStop, onRetry, readiness = 'ready', onReadinessRetry,
@@ -105,24 +105,16 @@ export function AgentChatView({
       className={`${styles.page} ${conversationsOpen ? styles.panelOpen : styles.panelClosed}`} aria-label="智能体聊天">
       {confirmation}
       {conversationsOpen && <button className={styles.panelBackdrop} aria-label="关闭会话列表" onClick={() => setConversationsOpen(false)} />}
-      <aside ref={conversationPanelRef} role={conversationDrawer ? 'dialog' : undefined} aria-modal={conversationDrawer || undefined} className={styles.conversationPanel} aria-label="会话列表">
+      <aside ref={conversationPanelRef} inert={!conversationsOpen} aria-hidden={!conversationsOpen} role={conversationDrawer ? 'dialog' : undefined} aria-modal={conversationDrawer || undefined} className={styles.conversationPanel} aria-label="会话列表">
         <div className={styles.conversationHeader}>
           <div>
             <strong>对话工作区</strong>
           </div>
           <button className={styles.panelClose} aria-label="关闭会话列表" onClick={() => setConversationsOpen(false)}><Icon name="panel" /></button>
         </div>
-          <button
-            type="button"
-            className={styles.newConversation}
-            disabled={!agents.some((agent) => agent.id === selectedAgentId && agent.status !== 'ARCHIVED') || streamingId !== null || switching || attaching}
-            onClick={() => void handleNewConversation()}
-          >
-            <Icon name="plus" /> 新建对话
-          </button>
         <ConversationHistory conversations={conversations} agents={agents} conversationId={conversationId}
           disabled={switching || attaching || streamingId !== null} onSelect={handleConversationChange}
-          onDelete={handleDeleteConversation} onRename={handleRenameConversation} />
+          onDelete={handleDeleteConversation} onRename={handleRenameConversation} onCreate={handleNewConversation} />
         <div className={styles.panelResize} role="separator" tabIndex={conversationDrawer || !conversationsOpen ? -1 : 0}
           aria-label="调整会话列表宽度" aria-orientation="vertical" aria-valuemin={220} aria-valuemax={maxPanelWidth}
           aria-valuenow={panelWidth} aria-valuetext={`${panelWidth} 像素`} data-resizing={resizing || undefined}
@@ -192,16 +184,12 @@ export function AgentChatView({
         {messages.map((message, index) => (
           <div key={message.id}>
             <ChatBubble message={message}
+              retrievalStatus={message.id === streamingId ? retrievalStatus ?? undefined : undefined}
               active={message.id === streamingId}
               phase={message.id === streamingId ? generationPhase ?? undefined : undefined}
-              onRetry={(message.status === 'failed' || ((message.status === 'running' || message.status === 'pending') && message.id !== streamingId)) && messages[index - 1]?.role === 'user' && !messages[index - 1].attachments?.length && pendingAttachments.length === 0 && !attaching && !switching && !streamingId
+              onRetry={(message.status === 'failed' || (message.status === 'completed' && !message.content.trim()) || ((message.status === 'running' || message.status === 'pending') && message.id !== streamingId)) && messages[index - 1]?.role === 'user' && !messages[index - 1].attachments?.length && pendingAttachments.length === 0 && !attaching && !switching && !streamingId
                 ? () => handleSend(messages[index - 1].content) : undefined}
             />
-            {citationsByMessage[message.id]?.length ? (
-              <div className={styles.citations} aria-label="本次检索来源">
-                来源：{citationsByMessage[message.id].map((source) => source.title).join('、')}
-              </div>
-            ) : null}
           </div>
         ))}
 

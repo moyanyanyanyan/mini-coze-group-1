@@ -9,12 +9,13 @@ interface ChatBubbleProps {
   message: ChatMessageView;
   active?: boolean;
   phase?: 'connecting' | 'thinking' | 'generating';
+  retrievalStatus?: string;
   onRetry?: () => void;
 }
 
 const THINKING_LABELS = ['正在思考...', '正在分析你的问题...', '正在组织回答...'];
 
-function ThinkingIndicator({ phase }: { phase: 'connecting' | 'thinking' }) {
+function ThinkingIndicator({ phase, label }: { phase: 'connecting' | 'thinking'; label?: string }) {
   const [labelIndex, setLabelIndex] = useState(0);
 
   useEffect(() => {
@@ -25,12 +26,12 @@ function ThinkingIndicator({ phase }: { phase: 'connecting' | 'thinking' }) {
 
   return <span className={styles.thinking} role="status">
     <span className={styles.srOnly}>正在生成回答</span>
-    <span>{phase === 'connecting' ? '正在连接...' : THINKING_LABELS[labelIndex]}</span>
+    <span>{label ?? (phase === 'connecting' ? '正在连接...' : THINKING_LABELS[labelIndex])}</span>
     <span className={styles.thinkingDots} aria-hidden="true"><span className={styles.dot} /><span className={styles.dot} /><span className={styles.dot} /></span>
   </span>;
 }
 
-export const ChatBubble = memo(function ChatBubble({ message, active, phase, onRetry }: ChatBubbleProps) {
+export const ChatBubble = memo(function ChatBubble({ message, active, phase, retrievalStatus, onRetry }: ChatBubbleProps) {
   const [copied, setCopied] = useState(false);
   const isUser = message.role === 'user';
   // 是否还在生成只看 status，不能靠「内容为空」猜 —— 失败的消息内容也是空的
@@ -39,13 +40,13 @@ export const ChatBubble = memo(function ChatBubble({ message, active, phase, onR
 
   let body: ReactNode = null;
   if (waiting) {
-    body = <ThinkingIndicator phase={phase === 'connecting' ? 'connecting' : 'thinking'} />;
+    body = <ThinkingIndicator phase={phase === 'connecting' ? 'connecting' : 'thinking'} label={retrievalStatus} />;
   } else if (isUser) {
     body = message.content;
-  } else if (message.content) {
+  } else if (message.content.trim()) {
     // 模型输出的是 markdown，这里渲染成排版，不再露出 ## / ** / 代码围栏这些源码
     body = <MarkdownMessage content={message.content} />;
-  } else if (message.status === 'failed') {
+  } else if (message.status === 'failed' || message.status === 'completed') {
     body = <span className={styles.bubbleHint}>未收到回复，请重试。</span>;
   } else if (message.status === 'pending' || message.status === 'running') {
     body = <span className={styles.bubbleHint}>生成已中断，请重试发送</span>;
@@ -61,6 +62,7 @@ export const ChatBubble = memo(function ChatBubble({ message, active, phase, onR
           aria-live={generating && !isUser ? 'polite' : undefined}
         >
           {body}
+          {!isUser && generating && !waiting && retrievalStatus && <span className={styles.bubbleHint} role="status">{retrievalStatus}</span>}
           {isUser && message.attachments?.length ? (
             <div className={styles.bubbleAttachments}>
               {message.attachments.map((attachment) => (
@@ -79,7 +81,7 @@ export const ChatBubble = memo(function ChatBubble({ message, active, phase, onR
           {!waiting && message.status === 'failed' && message.content ? <span className={styles.bubbleHint}>生成中断，请重新发送</span> : null}
           {!generating && (message.status === 'pending' || message.status === 'running') && message.content ? <span className={styles.bubbleHint}>生成已中断</span> : null}
         </div>
-        {!isUser && (message.status === 'failed' || (!generating && (message.status === 'pending' || message.status === 'running'))) && onRetry ? (
+        {!isUser && (message.status === 'failed' || (message.status === 'completed' && !message.content.trim()) || (!generating && (message.status === 'pending' || message.status === 'running'))) && onRetry ? (
           <button className={styles.retry} type="button" onClick={onRetry}>重试发送</button>
         ) : null}
         {!isUser && message.content && !generating ? (

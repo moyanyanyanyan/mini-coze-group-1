@@ -87,6 +87,7 @@ export interface KnowledgeSearchHit {
   endOffset: number | null;
   sourceRanges: KnowledgeChunkSourceRanges | null;
   score: number;
+  visual?: { mimeType: string; location: { pageNumber?: number; slideNumber?: number; path?: string } };
 }
 
 export interface KnowledgeSearchResult {
@@ -101,6 +102,10 @@ interface ApiEnvelope<T> {
 }
 
 const apiBase = import.meta.env.VITE_API_BASE_URL ?? '/api';
+
+export function knowledgeVisualUrl(chunkId: string, workspaceId: string) {
+  return `${apiBase}/knowledge-chunks/${encodeURIComponent(chunkId)}/image?workspaceId=${encodeURIComponent(workspaceId)}`;
+}
 
 export function knowledgeDocumentDownloadUrl(id: string, workspaceId: string) {
   return `${apiBase}/documents/${encodeURIComponent(id)}/file?${new URLSearchParams({ workspaceId })}`;

@@ -44,18 +44,21 @@ pnpm --filter @minicoze/backend prisma:generate
 
 ## 本地启动
 
-必须先激活 Python 虚拟环境，再在一个终端同时启动三个应用：
+先准备 Agent 的 Python 虚拟环境，并按 [OCR Worker 安装说明](apps/ocr-worker/README.md) 安装独立 OCR 环境、下载模型及配置凭证，再在一个终端启动四个服务：
 
 ```powershell
 docker compose up -d
 pnpm dev
 ```
 
-也可以分别执行 `pnpm dev:web`、`pnpm dev:backend` 和 `pnpm dev:agent`。默认地址：
+也可以分别执行 `pnpm dev:web`、`pnpm dev:backend`、`pnpm dev:agent` 和 `pnpm dev:ocr`。默认地址：
 
 - Web：http://localhost:5173
 - Backend 健康检查：http://localhost:3000/api/health
 - Agent 健康检查：http://localhost:8000/health
+- OCR 模型就绪检查：http://127.0.0.1:8001/ready
+
+知识库可通过 `.env` 的 `MULTIMODAL_RETRIEVAL_ENABLED=true`、`MULTIMODAL_BASE_URL` 和 `MULTIMODAL_API_KEY` 启用图片语义检索（使用兼容硅基流动的 Qwen3-VL Embedding/Reranker 接口）。执行数据库迁移并重启后，已有图片、PDF、Word/PPT 资料需要在资料列表点击“重建索引”。图片直接向量化；PDF 按完整页面建立视觉片段；Word/PPT 保留内嵌图片及相邻段落/幻灯片原文。原有文字语义检索继续保留，两路候选由多模态重排器统一排序，结果中可查看命中原图及页码。视觉片段最多 50 张/页，总计 50 MiB，超限明确报错。调用外部模型会产生相应费用和延迟。聊天检索保留文字与图片的语义召回，命中后将切片保存的正文、OCR 文字、画面说明和来源位置交给 Agent 当前模型。可用的画面说明取决于入库时的配置。
 - PostgreSQL：localhost:5432
 
 ## 环境变量
@@ -91,10 +94,19 @@ docker compose config --quiet
 
 通用 OpenAI 兼容网关使用 `MODEL_PROVIDER=openai_compatible`，不发送上述供应商专有参数；未显式设置供应商时，非上述官方域名默认按通用网关处理。该模式需使用自己获授权的网关地址和凭据，不自动更换当前模型配置，也不自动重试。
 
-`knowledge.result.data` 统一为 `{status,citations}`；`chunks`、片段正文和 `score` 仅用于 Runtime 内部模型上下文，不进入事件。上下文预算校验通过后才发送来源事件。
+`knowledge.result.data` 统一为 `{status,citations}`；`chunks`、片段正文和 `score` 仅用于 Runtime 内部模型上下文，不进入事件。根据完整请求的剩余空间选择资料后才发送来源事件，单个超长文字片段可生成有来源的摘要。
 
 默认沿用环境中的代理；若本机代理无法访问模型服务、而直连正常，可在本地设置 `MODEL_TRUST_ENV=false`，只对模型 HTTP 客户端禁用环境代理，证书验证仍开启。
 
-HTTP Knowledge/Plugin Provider 已接入应用入口：`BACKEND_SERVICE_URL` 指向 NestJS 根地址（不要带 `/api`），知识库使用 `INTERNAL_SERVICE_TOKEN`，插件使用独立 `PLUGINS_SERVICE_TOKEN`；缺凭证时明确拒绝调用。知识检索每库5条，最多50条候选，经去重、排序和完整片段预算选择；插件仅支持直接适配，自动 Tool Call 尚未启用。当前协议和待联调范围见第二周文档。
+HTTP Knowledge/Plugin Provider 已接入应用入口：`BACKEND_SERVICE_URL` 指向 NestJS 根地址（不要带 `/api`），知识库使用 `INTERNAL_SERVICE_TOKEN`，插件使用独立 `PLUGINS_SERVICE_TOKEN`；缺凭证时明确拒绝调用。Agent 通过内置 search_bound_knowledge 工具按当前问题选择是否检索，不因历史问过知识库而逐轮强制检索；报时等问题直接使用相应插件。知识库搜索工具只接受可选的搜索词；Runtime 使用本轮绑定的全部知识库，后端核验权限。知识检索每库5条，最多50条候选，经去重、排序和完整片段预算选择。检索提示只在当前回答气泡中临时显示，完成后隐藏；引用保留在运行记录中。Runtime 先规划本轮目标和必要能力，再执行授权工具；每轮最多 12 次工具循环、32 次工具执行，允许改写问题再次检索。
+
+工具执行与最终表达分离：执行阶段保留主模型和工具能力；资料足够后，最终请求保留 Agent 人设、个人偏好、历史和真实工具结果，不携带工具声明。身份、事实与表达检查仅提供建议；即使建议修正或补充资料，也直接交付已有的有效正文，不因检查结论反复改写、追加工具或返回失败。需要的工具仍由规划和执行阶段自主选择。内部执行草稿不进入用户对话，空回复、接口错误和工具协议错误仍记录为失败。规划、执行、回答和检查分别记录 purpose，用量统计包含所有阶段；检查仍会增加一次模型调用。
+
+连续对话根据最近成功运行中实际采用的引用，重新读取当前用户仍有权限、Agent 仍绑定、已就绪且启用的知识库片段，作为不可信参考数据静默带入后续轮次；不重复触发检索提示，也不把助手历史中的自述作为人物事实依据。生成最终回答时，历史引用、本轮检索资料、工具返回和草稿都放在连续对话之前，保留用户与助手的原角色，最后一条为当前问题。审核按说话人核对建议与指代，客观事实仍需来源支持。图片相关追问也可以复用已授权切片中的说明。预览与实际请求都计入这部分参考内容。
+
+上下文默认 `CONTEXT_TOKEN_LIMIT=100000`，检索、工具定义、工具结果、历史和图片均使用同一计数路径。每次模型调用前检查，超长历史与工具文字分批摘要后继续，保留系统约束、当前问题、来源与完整工具调用关系；不会仅因聊天历史超过预算就直接中断。运行中通过 `context.updated` 显示完整请求的估算占用，模型返回后以供应商的实际输入用量校正，不把多次调用的累计消耗当作上下文占用。已缓存的 DeepSeek-V3、Qwen3-VL 官方 tokenizer 用于文本计数，其他模型使用标注为估算的保守计数；新环境可预缓存：`node scripts/agent-python.cjs -c "from tokenizers import Tokenizer; Tokenizer.from_pretrained('deepseek-ai/DeepSeek-V3'); Tokenizer.from_pretrained('Qwen/Qwen3-VL-8B-Instruct')"`。
+
+“网页内容抓取”插件增加 `search_web(query)`，先搜索网页链接，再由模型按目的选择 `read_webpage(url)` 读取原文。只有绑定并启用插件的 Agent 才会获得这些工具，Runtime 本身不提供隐式联网能力。搜索当前读取 Bing 公共搜索结果页面，不需要额外 API Key；结果含真实标题、URL 与摘要。访问继续复用公开地址校验、DNS 固定、超时和响应大小限制；搜索页面格式变化或要求验证时明确返回工具失败，不能伪装成已找到资料。搜索未找到可靠资料时应如实说明，不能用知识库冒充联网结果。
+
 
 未设置 `BACKEND_SERVICE_URL` 时，Runtime 暂沿用原有 `BACKEND_ORIGIN`，以兼容已配置的本地环境；新环境建议显式设置前者。

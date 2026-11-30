@@ -19,7 +19,7 @@ export class KnowledgeRetrievalController {
     const data = allowedIds.length
       ? await this.retrieval.searchAuthorized(allowedIds, input.query, input.topK, { ownerId: input.actorId, agentId: input.agentId, runId: input.runId, source: 'chat' })
       : { status: 'NO_HIT' as const, hits: [] };
-    return { code: 200, message: 'ok', data };
+    return { code: 200, message: 'ok', data: input.includeImages ? { ...data, hits: await this.retrieval.attachImages(data.hits, allowedIds) } : data };
   }
 
   // 工作流知识库检索节点专用：按运行者 workspace 授权，不要求 Agent 绑定。

@@ -50,7 +50,7 @@ function OperationsController({ pathname, search }: { pathname: string; search: 
         const next = await loadOperations(pathname, search, user.id);
         if (!active) return;
         setProfile(user); setData(next); setError('');
-        polling = next.runs.some(run => run.observed && (run.observed.status === 'running' || (run.status === 'running' && run.observed.finishedAt !== null && Date.now() - Date.parse(run.observed.finishedAt) < 30_000))) || next.tasks.some(task => task.observed && task.status === 'processing');
+        polling = next.apiRun?.status === 'running' || next.runs.some(run => run.observed && (run.observed.status === 'running' || (run.status === 'running' && run.observed.finishedAt !== null && Date.now() - Date.parse(run.observed.finishedAt) < 30_000))) || next.tasks.some(task => task.observed && task.status === 'processing');
       } catch (failure) {
         if (!active) return;
         if (failure instanceof ApiError && failure.status === 401) { setData(undefined); navigate('/login'); }

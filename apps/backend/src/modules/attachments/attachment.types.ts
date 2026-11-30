@@ -1,3 +1,5 @@
+import type { OcrWorkerErrorCode } from '../../integrations/ocr-worker.client';
+
 /** 聊天附件支持的来源类型。扩展名映射集中在 parsers/file-type.ts。 */
 export type AttachmentSourceType =
   | 'PDF'
@@ -20,6 +22,7 @@ export type AttachmentErrorCode =
   | 'CORRUPT_FILE'
   | 'EMPTY_CONTENT'
   | 'OCR_UNAVAILABLE'
+  | `OCR_${OcrWorkerErrorCode}`
   | 'VISION_UNAVAILABLE';
 
 /**

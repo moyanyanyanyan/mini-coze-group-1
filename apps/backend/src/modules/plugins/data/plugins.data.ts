@@ -54,7 +54,7 @@ export const BUILTIN_PLUGINS: BuiltinPluginRegistration[] = [
     catalog: {
       pluginId: 'plugin_web_reader',
       title: '网页内容抓取',
-      content: '安全读取公开静态网页，提取主要正文、链接和基础元数据。',
+      content: '根据关键词搜索网页链接，安全读取公开静态网页，提取主要正文、链接和基础元数据。',
       icon: 'web',
       tags: ['内置', '网页', '信息获取'],
       configSchema: {},

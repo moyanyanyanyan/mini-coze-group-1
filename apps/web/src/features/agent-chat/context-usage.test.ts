@@ -14,8 +14,8 @@ const message = (content: string, status: ChatMessage['status'] = 'completed'): 
 
 describe('context usage estimation', () => {
   it('uses the configured model window and excludes failed messages', () => {
-    expect(getContextTokenLimit({ model: 'deepseek-chat' })).toBe(32_768);
-    expect(getContextTokenLimit({ model: 'custom-model' })).toBe(32_768);
+    expect(getContextTokenLimit({ model: 'deepseek-chat' })).toBe(100_000);
+    expect(getContextTokenLimit({ model: 'custom-model' })).toBe(100_000);
     expect(estimateConversationTokens([message('abcd'), message('ignored', 'failed')])).toBe(5);
   });
 

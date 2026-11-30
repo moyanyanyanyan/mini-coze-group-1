@@ -31,7 +31,7 @@ const render = (pendingAttachments: ChatMessageView['attachments'] = [], overrid
     agents={[agent]}
     selectedAgentId={agent.id}
     messages={failedTurn}
-    citationsByMessage={{}}
+    retrievalStatus={null}
     streamingId={null}
     generationPhase={null}
     contextUsage={{ usedTokens: 0, maxTokens: 1000, source: 'estimated' }}
@@ -60,6 +60,12 @@ const render = (pendingAttachments: ChatMessageView['attachments'] = [], overrid
     {...overrides}
   />,
 );
+
+it('replaces the standalone new conversation button with an agent-specific compose icon', () => {
+  const markup = render();
+  expect(markup).not.toContain('新建对话</button>');
+  expect(markup).toContain('aria-label="与测试智能体新建对话"');
+});
 
 it('附件待发送时隐藏历史消息重试，避免把新附件误绑定到旧问题', () => {
   const attachment = { id: 'a1', fileName: '说明.md', sourceType: 'FILE', byteSize: 12, status: 'READY' as const };
@@ -104,4 +110,25 @@ it.each([['invalid', 264], ['', 264], ['Infinity', 264], ['100', 220], ['900', 5
 it('浏览器拒绝读取存储时仍显示默认宽度', () => {
   vi.stubGlobal('sessionStorage', { getItem: () => { throw new Error('storage unavailable'); } });
   expect(render()).toContain('--history-width:264px');
+});
+
+
+it('检索提示仅在当前生成气泡里显示，完成后隐藏', () => {
+  const messages: ChatMessageView[] = [
+    { id: 'u1', role: 'user', status: 'completed', content: '米提亚是谁' },
+    { id: 'a1', role: 'assistant', status: 'completed', content: '历史回答' },
+    { id: 'u2', role: 'user', status: 'completed', content: '米提亚外观' },
+    { id: 'a2', role: 'assistant', status: 'running', content: '' },
+  ];
+  const active = render([], { messages, streamingId: 'a2', generationPhase: 'thinking', retrievalStatus: '正在检索知识库…' });
+  expect(active.split('正在检索知识库…').length - 1).toBe(1);
+  expect(render([], { messages: messages.map(m => m.id === 'a2' ? { ...m, status: 'completed', content: '新回答' } : m),
+    streamingId: null, retrievalStatus: '正在检索知识库…' })).not.toContain('正在检索知识库…');
+});
+
+it('旧的成功空消息显示失败提示并可重试', () => {
+  const messages = failedTurn.map(m => m.role === 'assistant' ? { ...m, status: 'completed' as const } : m);
+  const markup = render([], { messages });
+  expect(markup).toContain('未收到回复');
+  expect(markup).toContain('重试发送');
 });

@@ -133,6 +133,8 @@ export interface StreamHandlers {
   /** 每个增量片段，直接往气泡后面拼 */
   onDelta: (chunk: string) => void;
   onKnowledge?: (status: string, citations: ChatCitation[]) => void;
+  onRetrievalStarted?: () => void;
+  onContext?: (usage: { usedTokens: number; maxTokens: number; reservedOutputTokens: number; source: 'actual' | 'estimated' }) => void;
   /** 正常结束，data.content 是全量最终文本（以它为准，比拼 delta 更可靠） */
   onCompleted?: (content: string, usage?: StreamUsage) => void;
   /** code 已被后端脱敏成 MODEL_ERROR / MODEL_TIMEOUT / PERSISTENCE_FAILED */
@@ -171,6 +173,17 @@ function dispatch(event: ChatStreamEvent | null, handlers: StreamHandlers): void
   }
 
   switch (event.type) {
+    case 'context.updated': {
+      const d = event.data;
+      if (typeof d.usedTokens === 'number' && typeof d.maxTokens === 'number' && typeof d.reservedOutputTokens === 'number' && (d.source === 'actual' || d.source === 'estimated')) {
+        handlers.onContext?.({ usedTokens: d.usedTokens, maxTokens: d.maxTokens, reservedOutputTokens: d.reservedOutputTokens, source: d.source });
+      }
+      break;
+    }
+
+    case 'knowledge.started':
+      handlers.onRetrievalStarted?.();
+      break;
     case 'run.started':
       handlers.onStarted?.(String(event.data.assistantMessageId ?? ''));
       break;
@@ -184,7 +197,11 @@ function dispatch(event: ChatStreamEvent | null, handlers: StreamHandlers): void
       );
       break;
     case 'run.completed':
-      handlers.onCompleted?.(String(event.data.content ?? ''), parseUsage(event.data.usage));
+      if (typeof event.data.content !== 'string' || !event.data.content.trim()) {
+        handlers.onFailed?.('MODEL_EMPTY_RESPONSE', '模型未返回有效正文，请重试', true);
+      } else {
+        handlers.onCompleted?.(event.data.content, parseUsage(event.data.usage));
+      }
       break;
     case 'run.failed':
       handlers.onFailed?.(

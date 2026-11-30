@@ -293,11 +293,11 @@
 .om .om-source-filter .uv-icon-menu-value:is(:hover,:focus,:active,[aria-pressed="true"]) { background:var(--violet-50); color:var(--violet-700); }
 .om .om-source-filter .uv-icon-menu-value::before { background:var(--violet-500); left:-5px; }
 /* 17 原作灰色标题/内容底板与旋转箭头应用到原生 details，保留业务多项展开行为。 */
-.om :is(.om-snippet,.om-k-history details) { margin-bottom:8px; border:1px solid var(--line); border-radius:8px; overflow:visible; background:var(--surface-muted); }
-.om :is(.om-snippet,.om-k-history details) > summary { display:flex; align-items:center; gap:8px; justify-content:space-between; background:var(--surface-sunken); padding:10px 12px; font-weight:600; cursor:pointer; list-style:none; border-radius:8px; }
-.om :is(.om-snippet,.om-k-history details) > summary::marker { content:''; }
-.om :is(.om-snippet,.om-k-history details) > summary::after { content:''; width:8px; height:8px; flex:none; border-right:2px solid currentColor; border-bottom:2px solid currentColor; transform:rotate(45deg); transition:transform .5s ease; }
-.om :is(.om-snippet,.om-k-history details)[open] > summary::after { transform:rotate(225deg); }
+.om :is(.om-snippet:not(.om-trace-item),.om-k-history details) { margin-bottom:8px; border:1px solid var(--line); border-radius:8px; overflow:visible; background:var(--surface-muted); }
+.om :is(.om-snippet:not(.om-trace-item),.om-k-history details) > summary { display:flex; align-items:center; gap:8px; justify-content:space-between; background:var(--surface-sunken); padding:10px 12px; font-weight:600; cursor:pointer; list-style:none; border-radius:8px; }
+.om :is(.om-snippet:not(.om-trace-item),.om-k-history details) > summary::marker { content:''; }
+.om :is(.om-snippet:not(.om-trace-item),.om-k-history details) > summary::after { content:''; width:8px; height:8px; flex:none; border-right:2px solid currentColor; border-bottom:2px solid currentColor; transform:rotate(45deg); transition:transform .5s ease; }
+.om :is(.om-snippet:not(.om-trace-item),.om-k-history details)[open] > summary::after { transform:rotate(225deg); }
 .om .om-source-copy { padding:0; margin-right:12px; box-shadow:none; }
 .om .om-source-copy:focus-visible { outline:2px solid var(--violet-500); outline-offset:3px; }
 .om .om-source-copy:focus-visible .om-source-copy-tooltip { opacity:1; visibility:visible; top:calc((100% + var(--tooltip-offset)) * -1); }

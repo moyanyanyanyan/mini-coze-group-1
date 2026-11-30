@@ -49,7 +49,7 @@ async def test_model(body: ModelTestRequest):
 
 @router.post("/context/preview")
 async def preview_context(body: ContextPreviewRequest, runtime: RuntimeService = Depends(get_runtime)):
-    return runtime.preview_context(body)
+    return await runtime.preview_context(body)
 
 
 @router.post("/context/compress")

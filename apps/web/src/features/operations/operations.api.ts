@@ -1,4 +1,5 @@
-import type { OperationsAgent, OperationsBase, OperationsConversations, OperationsDocument, OperationsDocumentText, OperationsDocumentAttempt, OperationsChunk, OperationsMessages, OperationsRuntimeRun, OperationsRuntimeDetail, OperationsRuntimeStats, OperationsPageResult, OperationsResources, OperationsKnowledgeActivity, OperationsIntegrationActivity } from '@minicoze/shared';
+import type { OperationsPluginActivity, OperationsApiActivity, OperationsApiRequestDetail, OperationsPluginCall } from '@minicoze/shared';
+import type { OperationsAgent, OperationsBase, OperationsConversations, OperationsDocument, OperationsDocumentText, OperationsDocumentAttempt, OperationsChunk, OperationsMessages, OperationsRuntimeRun, OperationsRuntimeDetail, OperationsRuntimeStats, OperationsPageResult, OperationsKnowledgeActivity } from '@minicoze/shared';
 import { parseOperationsRoute, type OperationsData, type OperationRun, type RunStatus } from '@minicoze/ui/operations';
 import { ApiError, get } from '../../shared/api/http';
 import { getConversationMemory } from '../agent-chat/api/chat-api';
@@ -39,6 +40,29 @@ export async function loadOperations(pathname: string, search: string, userId: s
   const route = parseOperationsRoute(pathname);
   const params = new URLSearchParams(search);
   const api = '/api/operations';
+  if (['plugins', 'plugin', 'plugin-call', 'api', 'api-endpoint', 'api-request'].includes(route.page)) {
+    const data: OperationsData = { connected: true, snapshotAt: Date.now(), agents: [], bases: [], conversations: [], runs: [], documents: [], tasks: [] };
+    const query = new URLSearchParams({ pageSize: '20', page: params.get('page') ?? '1' });
+    if (route.page === 'plugin-call') {
+      data.pluginCall = await read<OperationsPluginCall>(`${api}/plugins/calls/${encodeURIComponent(route.callId)}`);
+    } else if (route.page === 'plugins' || route.page === 'plugin') {
+      if (route.page === 'plugin') query.set('pluginId', route.pluginId);
+      data.pluginActivity = await read<OperationsPluginActivity>(`${api}/plugins/activity?${query}`);
+    } else {
+      if (route.page === 'api-endpoint') query.set('path', route.endpointPath);
+      if (route.page === 'api' || route.page === 'api-endpoint') data.apiActivity = await read<OperationsApiActivity>(`${api}/api/activity?${query}`);
+      if (route.page === 'api-request') {
+        data.apiRequest = await read<OperationsApiRequestDetail>(`${api}/api/requests/${encodeURIComponent(route.requestId)}`);
+        const detail = data.apiRequest.runtime;
+        if (detail) {
+          const events = detail.events;
+          data.apiRun = replaceRuntime({ ...detail, question: data.apiRequest.question ?? '', answer: data.apiRequest.answer ?? '' });
+          data.apiRun.observed = { ...detail, events, stages: parseRuntimeStages(events.filter(event => event.type === 'runtime.stage').map(event => event.data)) };
+        }
+      }
+    }
+    return data;
+  }
   const [agents, bases, stats] = await Promise.all([
     catalog<OperationsAgent>(`${api}/agents`), catalog<OperationsBase>(`${api}/knowledge-bases`), read<OperationsRuntimeStats>(`${api}/runtime/stats`),
   ]);
@@ -55,10 +79,6 @@ export async function loadOperations(pathname: string, search: string, userId: s
     if (!existing) data.conversations.push({ id: run.conversationId, agentId: run.agentId, title: run.conversationTitle ?? '历史会话', source: sourceLabel(run.source), actor: '当前用户' });
     else if (existing.source !== sourceLabel(run.source)) existing.source = existing.source === '历史未记录' || sourceLabel(run.source) === '历史未记录' ? '历史未记录' : '混合来源';
     data.runs.push(replaceRuntime(run));
-  }
-  if (route.page === 'resources') {
-    data.resources = await read<OperationsResources>(`${api}/resources`);
-    data.integrationActivity = await read<OperationsIntegrationActivity>(`${api}/integrations/activity?pageSize=20&page=${encodeURIComponent(params.get('page') ?? '1')}`);
   }
   if (route.page === 'conversations') {
     const conversations = await catalog<OperationsConversations['items'][number]>(`${api}/agents/${encodeURIComponent(route.agentId)}/conversations`);
@@ -107,7 +127,7 @@ export async function loadOperations(pathname: string, search: string, userId: s
       const text = await read<OperationsDocumentText>(`${api}/knowledge-bases/${encodeURIComponent(route.baseId)}/documents/${encodeURIComponent(document.id)}/text`);
       if (text.id !== document.id || text.knowledgeBaseId !== route.baseId) throw new ApiError(404, 'NOT_FOUND', '文档不存在或不可访问');
       document.parsedText = text.rawText;
-      document.history = await read<OperationsPageResult<OperationsDocumentAttempt>>(`${api}/knowledge-bases/${encodeURIComponent(route.baseId)}/documents/${encodeURIComponent(document.id)}/attempts?pageSize=20&page=${encodeURIComponent(params.get('historyPage') ?? '1')}`);
+      document.history = await read<OperationsPageResult<OperationsDocumentAttempt>>(`${api}/knowledge-bases/${encodeURIComponent(route.baseId)}/documents/${encodeURIComponent(document.id)}/attempts?pageSize=5&page=${encodeURIComponent(params.get('historyPage') ?? '1')}`);
       if (document.observed?.status === 'READY') {
         const chunks = await catalog<OperationsChunk>(`/api/knowledge-bases/${encodeURIComponent(route.baseId)}/documents/${encodeURIComponent(document.id)}/chunks?workspaceId=${encodeURIComponent(userId)}`);
         document.chunks = chunks.map(chunk => ({ id: chunk.id, position: chunk.position, content: chunk.content, start: chunk.startOffset, end: chunk.endOffset, enabled: chunk.enabled }));

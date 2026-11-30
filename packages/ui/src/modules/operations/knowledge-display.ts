@@ -17,6 +17,14 @@ export function documentStages(attempt?: OperationsDocumentAttempt) {
   });
 }
 
+export function documentStageOverview(attempt?: OperationsDocumentAttempt) {
+  const stages = documentStages(attempt);
+  const lastValidation = stages.map(stage => stage.name).lastIndexOf(stageNames.VALIDATING);
+  // 重启恢复可能留下多轮阶段；概览展示最近一轮，完整事件保留在日志中。
+  const recent = lastValidation < 0 ? stages : stages.slice(lastValidation);
+  return [...new Map(recent.map(stage => [stage.name, stage])).values()];
+}
+
 export function fileType(document: OperationDocument) {
   const name = document.observed?.originalFileName || document.name;
   const extension = name.split(".").pop()?.toLowerCase();

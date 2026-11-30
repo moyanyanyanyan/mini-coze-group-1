@@ -3,6 +3,14 @@ import { streamMessage, uploadAttachment } from './chat-api';
 
 afterEach(() => vi.unstubAllGlobals());
 
+it('使用 Runtime 的完整上下文统计，并保留真实计数与估算的区别', async () => {
+  const usage = { usedTokens: 16460, maxTokens: 100000, reservedOutputTokens: 1000, source: 'actual' };
+  vi.stubGlobal('fetch', vi.fn(async () => new Response(`data: ${JSON.stringify({ type: 'context.updated', data: usage })}\n\n`)));
+  const onContext = vi.fn();
+  await streamMessage('c', '测试', { onDelta: vi.fn(), onContext });
+  expect(onContext).toHaveBeenCalledWith(usage);
+});
+
 describe('chat stream transport', () => {
   it('decodes split UTF-8 frames, citations and final content, then releases the reader', async () => {
     const frame = (type: string, data: object) => `data: ${JSON.stringify({ type, data })}\n\n`;
@@ -153,4 +161,20 @@ describe('streamMessage', () => {
     }, controller.signal)).rejects.toMatchObject({ name: 'AbortError' });
     expect(onDelta).not.toHaveBeenCalled();
   });
+});
+
+
+it('转发临时检索状态，拒绝空的成功回复', async () => {
+  const frame = (type: string, data: object) => `data: ${JSON.stringify({ type, data })}\n\n`;
+  vi.stubGlobal('fetch', vi.fn(async () => new Response(
+    frame('knowledge.started', { knowledgeBaseIds: ['kb'] })
+    + frame('knowledge.result', { status: 'matched', citations: [] })
+    + frame('run.completed', { content: '   ' }),
+  )));
+  const handlers = { onDelta: vi.fn(), onRetrievalStarted: vi.fn(), onKnowledge: vi.fn(), onCompleted: vi.fn(), onFailed: vi.fn() };
+  await streamMessage('c1', '问题', handlers);
+  expect(handlers.onRetrievalStarted).toHaveBeenCalledOnce();
+  expect(handlers.onKnowledge).toHaveBeenCalledOnce();
+  expect(handlers.onFailed).toHaveBeenCalledWith('MODEL_EMPTY_RESPONSE', expect.any(String), true);
+  expect(handlers.onCompleted).not.toHaveBeenCalled();
 });

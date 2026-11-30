@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { KnowledgeView, documentFormat } from '@minicoze/ui/knowledge';
 import { useConfirm } from '@minicoze/ui/hooks';
 import { KnowledgeCenterPage } from './KnowledgeCenterPage';
-import { knowledgeDocumentDownloadUrl, createKnowledgeBase, createTextDocument, getKnowledgeDocument, getKnowledgeDocumentContent, getKnowledgeDocumentContentPage, getKnowledgeWorkspaceId, deleteKnowledgeBase, deleteKnowledgeDocument, listDocumentChunks, listKnowledgeBases, listKnowledgeDocuments, previewKnowledgeSearch, retryKnowledgeDocument, updateKnowledgeBase, updateKnowledgeBaseStatus, uploadDocumentFile, type KnowledgeBase, type KnowledgeDocument, type KnowledgeSearchResult, type KnowledgeSourceRange } from './knowledge.api';
+import { knowledgeVisualUrl, knowledgeDocumentDownloadUrl, createKnowledgeBase, createTextDocument, getKnowledgeDocument, getKnowledgeDocumentContent, getKnowledgeDocumentContentPage, getKnowledgeWorkspaceId, deleteKnowledgeBase, deleteKnowledgeDocument, listDocumentChunks, listKnowledgeBases, listKnowledgeDocuments, previewKnowledgeSearch, retryKnowledgeDocument, updateKnowledgeBase, updateKnowledgeBaseStatus, uploadDocumentFile, type KnowledgeBase, type KnowledgeDocument, type KnowledgeSearchResult, type KnowledgeSourceRange } from './knowledge.api';
 import { navigate, usePathname } from '../../shared/routing/navigation';
 import { knowledgeUploadError } from './upload-validation';
 
@@ -361,6 +361,7 @@ function KnowledgeDetailPage({ knowledgeBaseId }: { knowledgeBaseId: string }) {
       confirmation={confirmation}
       fileInputRef={fileInputRef}
       getOriginalFileUrl={(id) => knowledgeDocumentDownloadUrl(id, workspaceId)}
+      getVisualFileUrl={(id) => knowledgeVisualUrl(id, workspaceId)}
       editDialogOpen={editDialogOpen}
       editName={editName}
       editDescription={editDescription}

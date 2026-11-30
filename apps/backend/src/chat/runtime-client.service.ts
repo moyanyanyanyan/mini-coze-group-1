@@ -40,6 +40,7 @@ export interface RuntimeRequestBody {
   agentConfig: RuntimeAgentConfig;
   history: RuntimeHistoryMessage[];
   historySummary?: string;
+  referenceContext?: string;
   message: string;
   /** 用户级全局 Prompt 的本轮快照；空值不传 */
   globalPrompt?: string;
@@ -54,8 +55,10 @@ export interface RuntimeSseEvent {
   seq: number;
   timestamp: string;
   type:
+    | 'context.updated'
     | 'run.started'
     | 'knowledge.result'
+    | 'knowledge.started'
     | 'message.delta'
     | 'tool.started'
     | 'tool.completed'
@@ -146,6 +149,7 @@ export function isRuntimeResult(value: unknown): value is RuntimeResult {
     && typeof value.assistantMessageId === 'string'
     && value.status === 'completed'
     && typeof value.content === 'string'
+    && value.content.trim().length > 0
     && (value.finishReason === 'stop' || value.finishReason === 'length')
     && (
       usage === undefined
@@ -350,7 +354,7 @@ export class RuntimeClientService {
     return { summary: body.summary, usage: usage as RuntimeUsage | null };
   }
 
-  async previewContext(input: { systemPrompt: string; maxTokens: number; history: RuntimeHistoryMessage[]; historySummary?: string }): Promise<Pick<ConversationMemory, 'tokenLimit' | 'estimatedInputTokens' | 'reservedOutputTokens' | 'remainingTokens' | 'droppedTurns' | 'history'>> {
+  async previewContext(input: { referenceContext?: string; knowledgeBases?: { id: string; name: string }[]; globalPrompt?: string; model?: string; actorId?: string; agentId?: string; pluginIds?: string[]; knowledgeBaseIds?: string[]; systemPrompt: string; maxTokens: number; history: RuntimeHistoryMessage[]; historySummary?: string }): Promise<Pick<ConversationMemory, 'tokenLimit' | 'estimatedInputTokens' | 'reservedOutputTokens' | 'remainingTokens' | 'droppedTurns' | 'history'>> {
     try {
       if (!this.token) throw new Error('unconfigured');
       const response = await fetch(`${this.baseUrl}/internal/runtime/context/preview`, {

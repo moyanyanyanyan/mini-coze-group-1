@@ -14,7 +14,7 @@ import { Breadcrumbs, PageHeader, OperationsLoader } from './components';
 import { Overview } from './Overview';
 import { Agents, Conversations, Conversation } from './AgentOperations';
 import { Knowledge, Base, Document } from './KnowledgeOperations';
-import { ResourceOperations } from './ResourceOperations';
+import { PluginOperations, ApiOperations, PluginCallOperations, ApiRequestOperations } from './IntegrationOperations';
 import type { OperationsViewProps, ContentProps } from './view-types';
 import './operations.css';
 import './source-ui.css';
@@ -28,10 +28,12 @@ export function OperationsView(props: OperationsViewProps) {
   const [refreshedAt, setRefreshedAt] = useState(data.snapshotAt);
   const isKnowledge =
     route.page === 'knowledge' || route.page === 'base' || route.page === 'document';
+  const isPlugins = ['plugins','plugin','plugin-call'].includes(route.page);
+  const isApi = ['api','api-endpoint','api-request'].includes(route.page);
   const items: [string, string][] =
     route.page === 'overview'
       ? [['首页', '']]
-      : route.page === 'resources' ? [['集成与调用', '']] : [
+      : isPlugins || isApi ? [[isPlugins ? '插件调用' : '对外 API', route.page === 'plugins' || route.page === 'api' ? '' : `${operationsRoot}/${isPlugins ? 'plugins' : 'api'}`]] : [
           [
             isKnowledge ? '知识库' : 'Agent 聊天',
             `${operationsRoot}/${isKnowledge ? 'knowledge' : 'agents'}`,
@@ -45,7 +47,22 @@ export function OperationsView(props: OperationsViewProps) {
   };
   let content: ReactNode;
   if (route.page === 'overview') content = <Overview {...p} />;
-  else if (route.page === 'resources') content = <ResourceOperations {...p} />;
+  else if (route.page === 'plugins') content = <PluginOperations {...p} />;
+  else if (route.page === 'api') content = <ApiOperations {...p} />;
+  else if (route.page === 'plugin') {
+    const plugin = data.pluginActivity?.plugins.find(item => item.id === route.pluginId);
+    items.push([plugin?.name ?? '插件记录', '']);
+    content = <PluginOperations {...p} pluginId={route.pluginId} />;
+  } else if (route.page === 'plugin-call') {
+    items.push([data.pluginCall ? `${data.pluginCall.pluginName} · 调用结果` : '调用结果', '']);
+    content = <PluginCallOperations {...p} />;
+  } else if (route.page === 'api-endpoint') {
+    items.push([route.endpointPath, '']);
+    content = <ApiOperations {...p} endpointPath={route.endpointPath} />;
+  } else if (route.page === 'api-request') {
+    items.push(['请求结果与过程', '']);
+    content = <ApiRequestOperations {...p} />;
+  }
   else if (route.page === 'agents') content = <Agents {...p} />;
   else if (route.page === 'knowledge') content = <Knowledge {...p} />;
   else if (route.page === 'conversations' || route.page === 'conversation') {
@@ -95,7 +112,7 @@ export function OperationsView(props: OperationsViewProps) {
   const activeSection =
     route.page === 'overview'
       ? operationsRoot
-      : route.page === 'resources' ? operationsRoot + '/resources' : isKnowledge
+      : isPlugins || isApi ? operationsRoot + '/' + (isPlugins ? 'plugins' : 'api') : isKnowledge
         ? operationsRoot + '/knowledge'
         : operationsRoot + '/agents';
   const timed = ['agents', 'conversations'].includes(route.page);
@@ -109,7 +126,8 @@ export function OperationsView(props: OperationsViewProps) {
               ['首页', operationsRoot, 'home'],
               ['Agent 聊天', operationsRoot + '/agents', 'chat'],
               ['知识库', operationsRoot + '/knowledge', 'book'],
-              ['集成与调用', operationsRoot + '/resources', 'plug'],
+              ['插件调用', operationsRoot + '/plugins', 'plug'],
+              ['对外 API', operationsRoot + '/api', 'api'],
             ] as const
           ).map(([label, href, icon]) => {
             const selected = href === activeSection;

@@ -11,18 +11,18 @@ from app.runtime.schemas import KnowledgeResult, RuntimeRequest
 from app.runtime.service import RuntimeService
 from app.api.runtime import runtime_error
 from starlette.requests import Request
-from test_runtime import settings, body, collect, transport
+from test_runtime import settings, body, collect, transport, knowledge_transport_response
 from test_tool_loop import run, tool_stream, answer, Plugins
 
 
 def test_real_boundaries_and_each_model_round(settings, body):
     events, _, _ = run(settings, body, [tool_stream(), answer()])
     stages = events[-1]['data']['stages']
-    assert [s['kind'] for s in stages] == ['context', 'model', 'tool', 'model']
+    assert [s['kind'] for s in stages] == ['context', 'model', 'tool', 'model', 'model']
     models = [s for s in stages if s['kind'] == 'model']
-    assert [s['round'] for s in models] == [1, 2]
-    assert [s['outcome'] for s in models] == ['tool_calls', 'answer']
-    assert [s['usage']['totalTokens'] for s in models] == [15, 22]
+    assert [s['round'] for s in models] == [1, 2, 2]
+    assert [s['outcome'] for s in models] == ['tool_calls', 'answer', 'answer']
+    assert [s['usage']['totalTokens'] for s in models] == [15, 22, 22]
     assert all(s['status'] == 'completed' and s['durationMs'] >= 0 for s in stages)
     assert len({s['stageId'] for s in stages}) == len(stages)
     assert stages[2]['toolCallId'] == 'call_1'
@@ -43,10 +43,10 @@ def test_retrieval_empty_and_context_counts(settings, body):
             return KnowledgeResult(status='no_match', chunks=[])
     body['agentConfig']['knowledgeBaseIds'] = ['kb']
     async def verify():
-        async with httpx.AsyncClient(transport=transport()) as client:
+        async with httpx.AsyncClient(transport=httpx.MockTransport(knowledge_transport_response)) as client:
             result = await RuntimeService(settings, knowledge=Knowledge(), client=client).run(RuntimeRequest.model_validate(body))
-        assert [s.kind for s in result.stages] == ['retrieval', 'context', 'model']
-        assert result.stages[0].chunkCount == result.stages[1].chunkCount == 0
+        assert [s.kind for s in result.stages] == ['context', 'model', 'retrieval', 'model', 'model']
+        assert result.stages[0].chunkCount == result.stages[2].chunkCount == 0
     asyncio.run(verify())
 
 
@@ -56,16 +56,19 @@ def test_failed_retrieval_survives_sse_and_http_error(settings, body):
             raise ModelError('KNOWLEDGE_UNAVAILABLE', '检索失败', 503)
     body['agentConfig']['knowledgeBaseIds'] = ['kb']
     async def verify():
-        service = RuntimeService(settings, knowledge=Knowledge())
-        events = await collect(service, body)
-        assert events[-1]['type'] == 'run.failed'
-        assert events[-1]['data']['stages'][0]['status'] == 'failed'
-        with pytest.raises(ModelError) as error:
-            await service.run(RuntimeRequest.model_validate(body))
-        response = await runtime_error(Request({'type': 'http', 'path': '/internal/runtime/run', 'headers': []}), error.value)
-        assert response.status_code == 503
-        assert json.loads(response.body)['stages'][0]['errorCode'] == 'KNOWLEDGE_UNAVAILABLE'
-        assert len(error.value.stages) == 1
+        async with httpx.AsyncClient(transport=httpx.MockTransport(knowledge_transport_response)) as client:
+            service = RuntimeService(settings, knowledge=Knowledge(), client=client)
+            events = await collect(service, body)
+            assert events[-1]['type'] == 'run.failed'
+            retrieval = next(s for s in events[-1]['data']['stages'] if s['kind'] == 'retrieval')
+            assert retrieval['status'] == 'failed'
+            with pytest.raises(ModelError) as error:
+                await service.run(RuntimeRequest.model_validate(body))
+            response = await runtime_error(Request({'type': 'http', 'path': '/internal/runtime/run', 'headers': []}), error.value)
+            assert response.status_code == 503
+            stages = json.loads(response.body)['stages']
+            assert next(s for s in stages if s['kind'] == 'retrieval')['errorCode'] == 'KNOWLEDGE_UNAVAILABLE'
+            assert [s['kind'] for s in error.value.stages] == ['context', 'model', 'retrieval']
     asyncio.run(verify())
 
 
@@ -95,7 +98,7 @@ def test_bound_connection_keeps_model_stage_records(settings, body, with_tools):
         "baseUrl": "https://bound.example.invalid/v1", "apiKey": "bound-test-key",
     }
     body["agentConfig"]["pluginIds"] = ["plugin_echo"] if with_tools else []
-    responses = [tool_stream(), answer()] if with_tools else [answer()]
+    responses = [tool_stream(), answer(), answer()] if with_tools else [answer()]
     calls = []
 
     def handler(request):

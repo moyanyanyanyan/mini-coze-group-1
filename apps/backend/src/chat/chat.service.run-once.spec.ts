@@ -70,6 +70,7 @@ function createHarness() {
   const messageFindMany = jest.fn().mockResolvedValue(historyRows);
   const messageUpdate = jest.fn().mockResolvedValue({});
   const prisma = {
+    operationRuntimeRun: { findMany: jest.fn().mockResolvedValue([]) },
     $transaction: (callback: (tx: unknown) => Promise<unknown>) => callback({
       message: {
         findFirst: jest.fn().mockResolvedValue({ seq: 2 }),
@@ -276,4 +277,16 @@ describe('ChatService.runOnce', () => {
     expect(requestBody?.globalPrompt).toBeUndefined();
     expect((harness.prisma as any).user.findUnique).not.toHaveBeenCalled();
   });
+});
+
+it.each(['', '   '])('空正文 %j 必须保存为失败', async (content) => {
+  const h = createHarness();
+  h.runtime.run.mockImplementation(async (request: RuntimeRequestBody) => ({
+    runId: request.runId, conversationId: request.conversationId, assistantMessageId: request.assistantMessageId,
+    status: 'completed', content, finishReason: 'stop', citations: [], toolResults: [],
+  }));
+  await expect(h.service.runOnce({ conversationId: 'conversation-1', userId: 'owner-1',
+    agentId: 'agent-public', message: '当前问题', agentConfig })).rejects.toMatchObject({ code: 'MODEL_EMPTY_RESPONSE' });
+  expect(h.messageUpdate).toHaveBeenCalledWith({ where: { id: 'assistant-current' }, data: { content: '', status: 'failed' } });
+  expect(h.messageUpdate).not.toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ status: 'completed' }) }));
 });

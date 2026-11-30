@@ -7,6 +7,7 @@ export interface RuntimeStage {
   errorCode?: string;
   round?: number;
   model?: string;
+  purpose?: 'planning' | 'execution' | 'answer' | 'review';
   outcome?: 'answer' | 'tool_calls';
   chunkCount?: number;
   toolCallId?: string;
@@ -19,7 +20,7 @@ export function parseRuntimeStages(value: unknown): RuntimeStage[] {
   if (!Array.isArray(value)) return [];
   const result: RuntimeStage[] = [];
   const count = (n: unknown): n is number => typeof n === 'number' && Number.isSafeInteger(n) && n >= 0 && n <= 2_147_483_647;
-  for (const item of value.slice(0, 32)) {
+  for (const item of value.slice(0, 128)) {
     if (!item || typeof item !== 'object') continue;
     const r = item as Record<string, unknown>;
     if (typeof r.stageId !== 'string' || r.stageId.length > 100 || result.some(s => s.stageId === r.stageId)
@@ -32,6 +33,7 @@ export function parseRuntimeStages(value: unknown): RuntimeStage[] {
     }
     for (const key of ['round', 'chunkCount'] as const) if (count(r[key])) stage[key] = r[key];
     if (r.outcome === 'answer' || r.outcome === 'tool_calls') stage.outcome = r.outcome;
+    if (['planning', 'execution', 'answer', 'review'].includes(String(r.purpose))) stage.purpose = r.purpose as RuntimeStage['purpose'];
     if (r.usage && typeof r.usage === 'object') {
       const u = r.usage as Record<string, unknown>;
       if (count(u.promptTokens) && count(u.completionTokens) && count(u.totalTokens) && u.totalTokens === u.promptTokens + u.completionTokens) {

@@ -13,6 +13,12 @@ import type { AttachmentSourceType } from '../../attachments/attachment.types';
 export class KnowledgeDocumentController {
   constructor(private readonly documents: KnowledgeDocumentService) {}
 
+  @Get('knowledge-chunks/:id/image')
+  async visual(@Req() request: Request, @Param('id') id: string, @Query('workspaceId') workspaceId: string) {
+    const image = await this.documents.visual(id, resolveKnowledgeWorkspace(request, workspaceId));
+    return new StreamableFile(image.bytes, { type: image.mimeType, disposition: 'inline', length: image.bytes.length });
+  }
+
   @Get('documents/:id/file')
   async original(@Req() request: Request, @Param('id') id: string, @Query('workspaceId') workspaceId: string, @Query('inline') inline?: string) {
     const file = await this.documents.original(id, resolveKnowledgeWorkspace(request, workspaceId));

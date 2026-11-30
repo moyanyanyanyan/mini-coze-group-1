@@ -43,6 +43,11 @@ class ModelResult(DTO):
     usage: Usage | None = None
 
 
+class KnowledgeBaseInfo(DTO):
+    id: Identifier
+    name: str
+
+
 class AgentConfig(DTO):
     id: Identifier
     revision: int = Field(ge=0)
@@ -53,6 +58,7 @@ class AgentConfig(DTO):
     connection: ModelConnection | None = None
     temperature: float = Field(ge=0, le=2, allow_inf_nan=False)
     maxTokens: int = Field(ge=1, le=8192)
+    knowledgeBases: list[KnowledgeBaseInfo] = Field(default_factory=list, max_length=10)
     knowledgeBaseIds: list[Identifier] = Field(max_length=10)
     pluginIds: list[Identifier] = Field(max_length=20)
 
@@ -68,6 +74,14 @@ class HistoryMessage(DTO):
 
 
 class ContextPreviewRequest(DTO):
+    referenceContext: str = Field(default="", max_length=8000)
+    knowledgeBases: list[KnowledgeBaseInfo] = Field(default_factory=list, max_length=10)
+    globalPrompt: GlobalPrompt = ""
+    model: str = ""
+    actorId: Identifier | None = None
+    agentId: Identifier | None = None
+    pluginIds: list[Identifier] = Field(default_factory=list, max_length=20)
+    knowledgeBaseIds: list[Identifier] = Field(default_factory=list, max_length=10)
     systemPrompt: str = Field(max_length=16000)
     maxTokens: int = Field(ge=1, le=8192)
     history: list[HistoryMessage] = Field(max_length=200)
@@ -91,6 +105,9 @@ class ContextCompressionRequest(DTO):
 
 
 class RuntimeRequest(DTO):
+    referenceContext: str = Field(default="", max_length=8000)
+    planTools: bool = True
+    reportContextUsage: bool = True
     runId: Identifier
     actor: Actor
     globalPrompt: GlobalPrompt = ""
@@ -135,12 +152,15 @@ class KnowledgeRequest(DTO):
     knowledgeBaseIds: list[Identifier]
     query: str
     topK: Literal[5] = 5
+    includeImages: bool = False
 
 
 class KnowledgeChunk(DTO):
     citation: Citation
     content: str = Field(min_length=1)
     score: float = Field(allow_inf_nan=False)
+    imageDataUrl: str | None = Field(default=None, repr=False, exclude=True)
+    imageTokens: int = Field(default=0, ge=0)
 
 
 class KnowledgeResult(DTO):
@@ -199,6 +219,7 @@ class ToolFailure(DTO):
 class RuntimeStage(DTO):
     stageId: str
     kind: Literal["retrieval", "context", "model", "tool"]
+    purpose: Literal["planning", "execution", "answer", "review"] | None = None
     startedAt: str
     durationMs: int = 0
     status: Literal["running", "completed", "failed", "interrupted"] = "running"
@@ -224,7 +245,7 @@ class ModelTestResult(DTO):
 
 
 class RuntimeResult(ModelResult):
-    stages: list[RuntimeStage] = Field(default_factory=list, max_length=32)
+    stages: list[RuntimeStage] = Field(default_factory=list, max_length=128)
     runId: str
     conversationId: str
     assistantMessageId: str

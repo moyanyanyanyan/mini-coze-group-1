@@ -8,12 +8,26 @@ import { OperationsAgentsQuery, OperationsDocumentsQuery, OperationsPageQuery, O
 import { OperationsService } from './operations.service';
 import { OperationRecordsService } from './collection/operation-records.service';
 import { OperationsLiveService } from './operations-live.service';
+import { IntegrationActivityService } from './integration-activity.service';
+import { OperationsIntegrationQuery } from './operations.dto';
 
 @Controller('operations')
 @UseGuards(AuthGuard('jwt'))
 @UseInterceptors(ResponseInterceptor)
 export class OperationsController {
-  constructor(private readonly operations: OperationsService, private readonly records: OperationRecordsService, private readonly documentHistory: DocumentHistoryService, private readonly live: OperationsLiveService) {}
+  constructor(private readonly operations: OperationsService, private readonly records: OperationRecordsService, private readonly documentHistory: DocumentHistoryService, private readonly live: OperationsLiveService, private readonly integrationActivity: IntegrationActivityService) {}
+
+  @Get('plugins/activity')
+  pluginActivity(@CurrentUser() user: User, @Query() query: OperationsIntegrationQuery) { return this.integrationActivity.plugins(user.id, query); }
+
+  @Get('plugins/calls/:id')
+  pluginCall(@CurrentUser() user: User, @Param('id') id: string) { return this.integrationActivity.pluginCall(user.id, id); }
+
+  @Get('api/activity')
+  apiActivity(@CurrentUser() user: User, @Query() query: OperationsIntegrationQuery) { return this.integrationActivity.api(user.id, query); }
+
+  @Get('api/requests/:id')
+  apiRequest(@CurrentUser() user: User, @Param('id', new ParseUUIDPipe()) id: string) { return this.integrationActivity.apiDetail(user.id, id); }
 
   @Get('integrations/activity')
   integrations(@CurrentUser() user: User, @Query() query: OperationsPageQuery) { return this.live.integrations(user.id, query); }

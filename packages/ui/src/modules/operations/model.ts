@@ -1,4 +1,5 @@
-import type { OperationsResources, OperationsDocumentAttempt, OperationsPageResult, OperationsKnowledgeActivity, OperationsIntegrationActivity } from './records';
+import type { OperationsPluginActivity, OperationsApiActivity, OperationsApiRequestDetail, OperationsPluginCall } from '../../../../shared/src/operations';
+import type { OperationsDocumentAttempt, OperationsPageResult, OperationsKnowledgeActivity } from './records';
 import type { OperationsRuntimeRun, OperationsRuntimeDetail, OperationsRuntimeStats, OperationsBase, OperationsDocument } from './records';
 import type { ConversationMemoryData as ConversationMemory } from '../agent-chat/types';
 import type { RuntimeStageView } from './records';
@@ -101,8 +102,11 @@ export interface OperationConversation {
 }
 export interface OperationsData {
   knowledgeActivity?: OperationsKnowledgeActivity;
-  integrationActivity?: OperationsIntegrationActivity;
-  resources?: OperationsResources;
+  pluginActivity?: OperationsPluginActivity;
+  pluginCall?: OperationsPluginCall;
+  apiActivity?: OperationsApiActivity;
+  apiRequest?: OperationsApiRequestDetail;
+  apiRun?: OperationRun;
   memory?: ConversationMemory;
   memoryError?: string;
   connected?: boolean;
@@ -119,13 +123,21 @@ export interface OperationsData {
   snapshotAt: number;
 }
 export type OperationsRoute =
-  | { page: 'overview' | 'agents' | 'knowledge' | 'resources' }
+  | { page: 'overview' | 'agents' | 'knowledge' | 'plugins' | 'api' }
+  | { page: 'plugin'; pluginId: string }
+  | { page: 'plugin-call'; callId: string }
+  | { page: 'api-endpoint'; endpointPath: string }
+  | { page: 'api-request'; requestId: string }
   | { page: 'conversations'; agentId: string }
   | { page: 'conversation'; agentId: string; conversationId: string }
   | { page: 'base'; baseId: string }
   | { page: 'document'; baseId: string; taskId: string }
   | { page: 'not-found' };
 export const operationsRoot = '/workspace/operations';
+export const pluginOperationsPath = (id: string) => `${operationsRoot}/plugins/${encodeURIComponent(id)}`;
+export const pluginCallPath = (id: string) => `${operationsRoot}/plugins/calls/${encodeURIComponent(id)}`;
+export const apiEndpointPath = (path: string) => `${operationsRoot}/api/endpoints/${encodeURIComponent(path)}`;
+export const apiRequestPath = (id: string) => `${operationsRoot}/api/requests/${encodeURIComponent(id)}`;
 export const agentPath = (id: string) => `${operationsRoot}/agents/${encodeURIComponent(id)}`;
 export const conversationPath = (agentId: string, id: string) =>
   `${agentPath(agentId)}/conversations/${encodeURIComponent(id)}`;
@@ -137,7 +149,13 @@ export function parseOperationsRoute(pathname: string): OperationsRoute {
   const parts = pathname.slice(operationsRoot.length).split('/').filter(Boolean);
   if (!pathname.startsWith(operationsRoot)) return { page: 'not-found' };
   if (!parts.length) return { page: 'overview' };
-  if (parts.length === 1 && parts[0] === 'resources') return { page: 'resources' };
+  if (parts.length === 1 && (parts[0] === 'plugins' || parts[0] === 'api')) return { page: parts[0] };
+  try {
+    if (parts[0] === 'plugins' && parts.length === 2) return { page: 'plugin', pluginId: decodeURIComponent(parts[1]) };
+    if (parts[0] === 'plugins' && parts.length === 3 && parts[1] === 'calls') return { page: 'plugin-call', callId: decodeURIComponent(parts[2]) };
+    if (parts[0] === 'api' && parts.length === 3 && parts[1] === 'endpoints') return { page: 'api-endpoint', endpointPath: decodeURIComponent(parts[2]) };
+    if (parts[0] === 'api' && parts.length === 3 && parts[1] === 'requests') return { page: 'api-request', requestId: decodeURIComponent(parts[2]) };
+  } catch { return { page: 'not-found' }; }
   if (parts[0] === 'agents') {
     if (parts.length === 1) return { page: 'agents' };
     if (parts.length === 2) return { page: 'conversations', agentId: parts[1] };

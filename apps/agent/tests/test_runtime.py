@@ -22,7 +22,7 @@ def settings():
 
 @pytest.fixture
 def body():
-    return {"runId": "run_test", "actor": {"id": "user_test"}, "conversationId": "conv_test",
+    return {"planTools": False, "reportContextUsage": False, "runId": "run_test", "actor": {"id": "user_test"}, "conversationId": "conv_test",
             "userMessageId": "msg_current_user", "assistantMessageId": "msg_current_assistant",
             "agentConfig": {"id": "agent_test", "revision": 0, "name": "测试助手", "systemPrompt": "只答问题",
                             "model": "deepseek-flash", "temperature": 0.7, "maxTokens": 128,
@@ -41,6 +41,19 @@ def stream_bytes(*, done=True, finish="stop", usage=True):
     data = ": ping\r\n" + chunk("你") + chunk("好", finish,
         {"prompt_tokens": 10, "completion_tokens": 2, "total_tokens": 12} if usage else None)
     return (data + ("data: [DONE]\r\n\r\n" if done else "")).encode()
+
+
+def knowledge_stream():
+    value = {"choices": [{"delta": {"tool_calls": [{"index": 0, "id": "lookup", "type": "function",
+        "function": {"name": "search_bound_knowledge", "arguments": "{}"}}]}, "finish_reason": "tool_calls"}],
+        "usage": {"prompt_tokens": 10, "completion_tokens": 5, "total_tokens": 15}}
+    return ("data: " + json.dumps(value) + "\n\ndata: [DONE]\n\n").encode()
+
+
+def knowledge_transport_response(request):
+    messages = json.loads(request.content)["messages"]
+    data = stream_bytes() if not json.loads(request.content).get("tools") or any(m["role"] == "tool" for m in messages) else knowledge_stream()
+    return httpx.Response(200, content=data, headers={"content-type": "text/event-stream"})
 
 
 class Segmented(httpx.AsyncByteStream):
@@ -146,15 +159,12 @@ def test_history_pairs_and_current_message(settings, body):
         RuntimeRequest.model_validate(body)
 
 
-def test_budget_drops_complete_oldest_pair(settings, body):
+def test_context_keeps_complete_history_for_automatic_compaction(settings, body):
     settings.context_token_limit = 1024
     body["history"] = [{"id": "u1", "role": "user", "content": "x" * 500}, {"id": "a1", "role": "assistant", "content": "y" * 500}]
     request = RuntimeRequest.model_validate(body)
     messages = RuntimeService(settings).context(request, KnowledgeResult(status="no_match", chunks=[]))
-    assert [m.content for m in messages] == ["只答问题", "你好"]
-    body["message"] = "x" * 1100
-    with pytest.raises(ModelError):
-        RuntimeService(settings).context(RuntimeRequest.model_validate(body), KnowledgeResult(status="no_match", chunks=[]))
+    assert [m.content for m in messages] == ["只答问题", "x" * 500, "y" * 500, "你好"]
 
 
 def test_provider_is_replaceable_and_scope_checked(settings, body):
@@ -168,15 +178,17 @@ def test_provider_is_replaceable_and_scope_checked(settings, body):
     body["agentConfig"]["knowledgeBaseIds"] = ["kb1"]
     async def verify():
         def handler(request):
-            assert any("参考正文" in m["content"] for m in json.loads(request.content)["messages"])
-            return httpx.Response(200, content=stream_bytes(), headers={"content-type": "text/event-stream"})
+            messages = json.loads(request.content)["messages"]
+            if any(m["role"] == "tool" for m in messages):
+                assert any("参考正文" in m["content"] for m in messages)
+            return knowledge_transport_response(request)
         async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
             service = RuntimeService(settings, knowledge=KnowledgeStub(), client=client)
             events = await collect(service, body)
-            assert events[1]["type"] == "knowledge.result"
-            assert events[1]["data"] == {"status": "matched", "citations": [{
+            found = next(e for e in events if e["type"] == "knowledge.result")
+            assert found["data"] == {"status": "matched", "citations": [{
                 "knowledgeBaseId": "kb1", "documentId": "d1", "chunkId": "c1", "title": "标题"}]}
-            assert "参考正文" not in json.dumps(events[1], ensure_ascii=False)
+            assert "参考正文" not in json.dumps(found, ensure_ascii=False)
             assert events[-1]["data"]["citations"][0]["chunkId"] == "c1"
             body["agentConfig"]["knowledgeBaseIds"] = ["kb_other"]
             events = await collect(service, body)
@@ -190,9 +202,9 @@ def test_no_match_event_has_empty_citations(settings, body):
             return KnowledgeResult(status="no_match", chunks=[])
     body["agentConfig"]["knowledgeBaseIds"] = ["kb1"]
     async def verify():
-        async with httpx.AsyncClient(transport=transport()) as client:
+        async with httpx.AsyncClient(transport=httpx.MockTransport(knowledge_transport_response)) as client:
             events = await collect(RuntimeService(settings, knowledge=EmptyKnowledge(), client=client), body)
-        assert events[1]["data"] == {"status": "no_match", "citations": []}
+        assert next(e for e in events if e["type"] == "knowledge.result")["data"] == {"status": "no_match", "citations": []}
         assert events[-1]["type"] == "run.completed"
     asyncio.run(verify())
 
@@ -214,11 +226,11 @@ def test_attachment_context_is_separate_from_bounded_knowledge_query(settings, b
     async def verify():
         def handler(request):
             messages = json.loads(request.content)["messages"]
-            assert messages[-1]["content"] == body["message"]
-            return httpx.Response(200, content=stream_bytes(), headers={"content-type": "text/event-stream"})
+            assert any(m["content"] == body["message"] for m in messages)
+            return knowledge_transport_response(request)
         async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
             events = await collect(RuntimeService(settings, knowledge=KnowledgeStub(), client=client), body)
-        assert events[1]["type"] == "knowledge.result"
+        assert any(e["type"] == "knowledge.result" for e in events)
         assert events[-1]["type"] == "run.completed"
     asyncio.run(verify())
 
@@ -245,7 +257,10 @@ def test_context_rejected_does_not_announce_unused_citations(settings, body):
 @pytest.mark.parametrize("field,code", [("knowledgeBaseIds", "KNOWLEDGE_UNAVAILABLE"), ("pluginIds", "TOOL_UNAVAILABLE")])
 def test_unconfigured_provider_fails_explicitly(settings, body, field, code):
     body["agentConfig"][field] = ["bound"]
-    events = asyncio.run(collect(RuntimeService(settings), body))
+    async def verify():
+        async with httpx.AsyncClient(transport=httpx.MockTransport(knowledge_transport_response)) as client:
+            return await collect(RuntimeService(settings, client=client), body)
+    events = asyncio.run(verify())
     assert events[-1]["data"]["code"] == code
 
 
@@ -345,4 +360,22 @@ def test_sse_disconnect_cancels_upstream(settings, body):
                 assert "run.started" in await anext(stream)
                 await asyncio.wait_for(entered.wait(), 1)
             await asyncio.wait_for(closed.wait(), 1)
+    asyncio.run(verify())
+
+
+@pytest.mark.parametrize('text', ['', '   '])
+def test_empty_answer_never_completes(settings, body, text):
+    async def verify():
+        raw = (chunk(text, 'stop') + 'data: [DONE]\n\n').encode()
+        async with httpx.AsyncClient(transport=transport(raw)) as client:
+            events = await collect(RuntimeService(settings, client=client), body)
+        assert events[-1]['type'] == 'run.failed'
+        assert events[-1]['data']['code'] == 'MODEL_EMPTY_RESPONSE'
+        assert not any(e['type'] == 'run.completed' for e in events)
+        mock = httpx.MockTransport(lambda request: httpx.Response(200, json={
+            'choices': [{'message': {'content': text}, 'finish_reason': 'stop'}]}))
+        async with httpx.AsyncClient(transport=mock) as client:
+            with pytest.raises(ModelError) as caught:
+                await call_model(model='deepseek-flash', messages=[{'role': 'user', 'content': '你好'}], settings=settings, client=client)
+            assert caught.value.code == 'MODEL_EMPTY_RESPONSE'
     asyncio.run(verify())

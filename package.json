@@ -4,10 +4,11 @@
   "private": true,
   "packageManager": "pnpm@12.9.1",
   "scripts": {
-    "dev": "concurrently -n web,backend,agent -c cyan,green,yellow \"pnpm dev:web\" \"pnpm dev:backend\" \"pnpm dev:agent\"",
+    "dev": "concurrently -n web,backend,agent,ocr -c cyan,green,yellow,magenta \"pnpm dev:web\" \"pnpm dev:backend\" \"pnpm dev:agent\" \"pnpm dev:ocr\"",
     "dev:web": "pnpm --filter @minicoze/web dev",
     "dev:backend": "pnpm --filter @minicoze/backend start:dev",
     "dev:agent": "node scripts/agent-python.cjs --cwd apps/agent -m app.main",
+    "dev:ocr": "node scripts/ocr-python.cjs",
     "build": "pnpm -r --if-present build",
     "typecheck": "pnpm -r --if-present typecheck && pnpm typecheck:agent",
     "typecheck:agent": "node scripts/agent-python.cjs -m compileall -q apps/agent/app",

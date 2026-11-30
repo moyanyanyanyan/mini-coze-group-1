@@ -2,7 +2,7 @@ import type { ChatMessage } from '@minicoze/shared';
 import type { Agent } from '../agent-builder/agent.api';
 
 /** Runtime currently enforces this default when no model-specific limit is configured. */
-export const DEFAULT_CONTEXT_TOKEN_LIMIT = 32_768;
+export const DEFAULT_CONTEXT_TOKEN_LIMIT = 100_000;
 
 /**
  * A small local registry keeps the UI extensible until model configuration exposes
@@ -10,7 +10,7 @@ export const DEFAULT_CONTEXT_TOKEN_LIMIT = 32_768;
  * becomes available from the API.
  */
 export const MODEL_CONTEXT_TOKEN_LIMITS: Readonly<Record<string, number>> = {
-  'deepseek-chat': 32_768,
+  'deepseek-chat': 100_000,
   // Add verified model context windows here when corresponding Runtime budgets
   // are configured. The default remains aligned with Runtime's current budget.
 };

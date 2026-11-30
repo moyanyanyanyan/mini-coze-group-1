@@ -1,4 +1,4 @@
-import type { KnowledgeSourceRanges } from './types';
+import type { KnowledgeSourceRanges, KnowledgeVisualSource } from './types';
 import { uniqueSourceRanges } from './source-format';
 
 export interface SearchResultHit {
@@ -10,9 +10,12 @@ export interface SearchResultHit {
   endOffset: number | null;
   sourceRanges?: KnowledgeSourceRanges | null;
   score: number;
+  visual?: KnowledgeVisualSource;
 }
 
 export interface SearchResultSegment {
+  chunkId?: string;
+  visual?: KnowledgeVisualSource;
   content: string;
   startOffset: number | null;
   endOffset: number | null;
@@ -53,6 +56,7 @@ function mergeDocumentHits(hits: SearchResultHit[], rawText?: string): SearchRes
       && (hit.endOffset as number) <= rawText.length
   ));
   if (!canUseOffsets) return hits.map((hit) => ({
+    ...(hit.visual ? { chunkId: hit.chunkId, visual: hit.visual } : {}),
     content: hit.content,
     startOffset: hit.startOffset,
     endOffset: hit.endOffset,

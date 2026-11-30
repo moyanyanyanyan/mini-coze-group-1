@@ -1,3 +1,4 @@
+import asyncio
 import pytest
 from pydantic import ValidationError
 
@@ -11,7 +12,7 @@ def preview(history, **kwargs):
     settings = Settings(_env_file=None, CONTEXT_TOKEN_LIMIT=1024)
     service = RuntimeService(settings)
     request = ContextPreviewRequest(systemPrompt="系统", maxTokens=128, history=history, **kwargs)
-    return service, request, service.preview_context(request)
+    return service, request, asyncio.run(service.preview_context(request))
 
 
 def pair(index, content):

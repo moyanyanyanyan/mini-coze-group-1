@@ -196,3 +196,71 @@ export interface OperationsIntegrationActivity {
   workflows: OperationsPageResult<{ id: string; workflowId: string; name: string; status: string; startedAt: string; durationMs: number | null; input: unknown; output: unknown; nodeResults: unknown; error: unknown }>;
   asOf: string;
 }
+
+export interface OperationsPluginSummary {
+  id: string;
+  name: string;
+  kind: string | null;
+  enabled: boolean | null;
+  connectionStatus: string | null;
+  tools: string[];
+  total: number;
+  succeeded: number;
+  failed: number;
+  averageDurationMs: number | null;
+  lastCalledAt: string | null;
+}
+
+export interface OperationsPluginCall {
+  id: string;
+  pluginId: string | null;
+  pluginName: string;
+  pluginKind: string | null;
+  toolName: string;
+  agentId: string | null;
+  conversationId: string | null;
+  runId: string | null;
+  source: string;
+  startedAt: string;
+  durationMs: number | null;
+  status: string;
+  input: unknown;
+  output: unknown;
+  error: unknown;
+}
+
+export interface OperationsPluginActivity {
+  plugins: OperationsPluginSummary[];
+  calls: OperationsPageResult<OperationsPluginCall>;
+  asOf: string;
+}
+
+export interface OperationsApiRequest {
+  id: string;
+  method: string;
+  path: string;
+  apiKeyId: string | null;
+  keyName: string | null;
+  agentId: string | null;
+  runId: string | null;
+  startedAt: string;
+  durationMs: number;
+  status: string;
+  httpStatus: number | null;
+  runtimeStatus: string | null;
+  businessStatus: string | null;
+}
+
+export interface OperationsApiActivity {
+  endpoints: { method: string; path: string; total: number; completed: number; failed: number; cancelled: number; averageDurationMs: number | null; lastCalledAt: string | null }[];
+  byKey: { id: string | null; name: string; total: number; failed: number; cancelled: number }[];
+  requests: OperationsPageResult<OperationsApiRequest>;
+  asOf: string;
+}
+
+export interface OperationsApiRequestDetail {
+  request: OperationsApiRequest;
+  runtime: OperationsRuntimeDetail | null;
+  question: string | null;
+  answer: string | null;
+}

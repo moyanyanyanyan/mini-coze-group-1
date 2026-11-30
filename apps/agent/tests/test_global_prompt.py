@@ -102,7 +102,8 @@ def test_tool_rounds_keep_single_prompt(settings, body):
     body['globalPrompt'] = '使用简短中文'
     events, _, requests = run(settings, body, [tool_stream(), answer()])
     assert events[-1]['type'] == 'run.completed'
-    assert len(requests) == 2
+    assert len(requests) == 3
+    assert 'tools' not in requests[-1]
     for request in requests:
         assert sum(m.get('content') == '用户补充偏好：\n使用简短中文' for m in request['messages']) == 1
         assert request['messages'][1]['role'] == 'user'
@@ -111,8 +112,10 @@ def test_tool_rounds_keep_single_prompt(settings, body):
 def test_chat_budget_includes_global_prompt(settings, body):
     settings.context_token_limit = 1024
     body['globalPrompt'] = 'x' * 1100
-    with pytest.raises(ModelError, match='预算'):
-        RuntimeService(settings).context(RuntimeRequest.model_validate(body), KnowledgeResult(status='no_match', chunks=[]))
+    messages = RuntimeService(settings).context(RuntimeRequest.model_validate(body), KnowledgeResult(status='no_match', chunks=[]))
+    assert any('x' * 1100 in m.content for m in messages)
+    from app.runtime.token_budget import context_tokens
+    assert context_tokens([m.model_dump() for m in messages]) > settings.context_token_limit
 
 
 @pytest.mark.parametrize('prompt', ['', '偏好 {{node-start-1.query}}', '偏' * 4000])

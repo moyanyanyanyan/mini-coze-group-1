@@ -51,6 +51,8 @@ Workflow 公共字段：id、workspaceId、creatorId、name、description、stat
 
 完整可复制示例见 [example.workflow.json](example.workflow.json)，条件分支与循环样例见 [example.condition.workflow.json](example.condition.workflow.json)、[example.loop.workflow.json](example.loop.workflow.json)。顶层 `{version:"1.0",nodes:[],edges:[]}`，Start、End 各一个，LLM、condition、loop 数量不限，最多 50 节点（含循环体）。执行顺序由边决定，不依赖数组顺序。Week3 新增的条件节点、循环节点、数组类型、候选 valueFrom、新错误码和运行结果字段以 [week3-workflow-nodes-spec.md](week3-workflow-nodes-spec.md) 为准，本节只描述原有节点。
 
+知识库与插件组合示例见 [example.knowledge-plugin.workflow.json](example.knowledge-plugin.workflow.json)：先读取时间，再检索知识库；命中后调用计算器计算示例固定的 85 折金额并生成回答，未命中则给出兜底回答。输入示例：`{"query":"黄金会员有折扣吗","amount":128}`。真实运行前，将知识库占位 ID 替换为当前工作区内可访问且已索引的知识库 ID，将两个 LLM 节点的 `model` 改为服务端配置允许的模型标识，并确保时间、计算器插件已启用。
+
 - Start：inputs 至少一个，name 唯一且符合标识符规则，type 为 string/number/boolean，required 为布尔值。未提供的可选输入不会生成输出字段；后续引用该缺失值时取 null（插入 prompt 为空串，条件 `empty` 为真，End 输出 null）。defaultValue 是 UI 元数据，本轮不由服务端补值。
 - LLM：model 非空，且必须在 Runtime 允许列表内（`DEEPSEEK_MODEL` 与 `DEEPSEEK_ALLOWED_MODELS`），否则节点失败为 LLM_UNAVAILABLE；团队默认 deepseek-flash（不再使用 deepseek-chat）；temperature 默认 0.7、范围 0–2；maxTokens 默认 2048、整数 1–8192。systemPrompt 默认空；userPromptTemplate 必填且非空，两者均支持 `{{nodeId.field}}`。若提供 outputs 必须是 `[{"name":"text","type":"string"}]`。输出允许额外 usage 和 finishReason（`length` 表示被截断），但变量只允许引用 text。
 - End：outputs 至少一个，name 合法且唯一；type 为上述三种；valueFrom 是 `nodeId.field`，不带花括号，引用字段类型必须与声明一致。

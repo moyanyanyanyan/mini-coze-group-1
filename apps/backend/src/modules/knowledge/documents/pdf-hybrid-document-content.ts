@@ -92,6 +92,7 @@ export async function extractHybridPdfDocumentText(
   bytes: Uint8Array,
   filename: string,
   worker: Pick<OcrWorkerClient, 'recognizePdfPages'>,
+  allowVisualOnly = false,
 ): Promise<{ pages: PdfDocumentPage[]; rawText: string }> {
   // pdf-parse transfers (detaches) the caller's ArrayBuffer, so snapshot the OCR payload before parsing.
   const ocrPayload = Buffer.from(bytes);
@@ -115,6 +116,6 @@ export async function extractHybridPdfDocumentText(
       : recognized.get(page.pdfPageNumber) ?? page.text,
   }));
   const rawText = pages.map((page) => page.text).filter(Boolean).join('\n\n');
-  if (!rawText) throw new DocumentContentError('EMPTY_CONTENT', 'PDF 文件没有可识别的文本');
+  if (!rawText && !allowVisualOnly) throw new DocumentContentError('EMPTY_CONTENT', 'PDF 文件没有可识别的文本');
   return { pages, rawText };
 }

@@ -74,7 +74,7 @@ def test_tool_roundtrip_and_usage(settings,body):
     assert followup[-2]['tool_calls'][0]['id']==followup[-1]['tool_call_id']=='call_1'
     assert json.loads(followup[-1]['content'])['output']['echoed']=='你好'
     assert events[-1]['data']['content']==''.join(e['data']['content'] for e in events if e['type']=='message.delta')
-    assert events[-1]['data']['usage']['totalTokens']==37
+    assert events[-1]['data']['usage']['totalTokens']==59
     assert events[-1]['data']['toolResults'][0]['status']=='succeeded'
 
 
@@ -112,7 +112,7 @@ def test_business_failure_policy(settings,body,error,continues):
     assert len(plugins.calls)==1
     assert events[2]['type']=='tool.completed' and events[2]['data']['status']=='failed'
     assert events[-1]['type']==('run.completed' if continues else 'run.failed')
-    assert len(requests)==(2 if continues else 1)
+    assert len(requests)==(3 if continues else 1)
 
 
 def test_repeated_id_never_executes_twice(settings,body):
@@ -122,17 +122,17 @@ def test_repeated_id_never_executes_twice(settings,body):
 
 
 def test_round_limit(settings,body):
-    responses=[tool_stream([(f'call_{i}','echo_text','{"text":"x"}')]) for i in range(5)]
+    responses=[tool_stream([(f'call_{i}','echo_text','{"text":"x"}')]) for i in range(13)]
     events,plugins,_=run(settings,body,responses)
-    assert len(plugins.calls)==4
+    assert len(plugins.calls)==12
     assert events[-1]['data']['code']=='TOOL_LIMIT_EXCEEDED'
 
 
 def test_total_call_limit(settings,body):
     responses=[tool_stream([(f'call_{round_index}_{i}','echo_text','{"text":"x"}') for i in range(8)])
-               for round_index in range(3)]
+               for round_index in range(5)]
     events,plugins,_=run(settings,body,responses)
-    assert len(plugins.calls)==16
+    assert len(plugins.calls)==32
     assert events[-1]['data']['code']=='TOOL_LIMIT_EXCEEDED'
 
 
@@ -172,7 +172,7 @@ def test_tool_schema_budget_rejected_before_model(settings,body):
     settings.context_token_limit=1024
     body['agentConfig']['systemPrompt']='a'*700
     events,plugins,requests=run(settings,body,[answer()])
-    assert events[-1]['data']['code']=='INVALID_REQUEST'
+    assert events[-1]['data']['code']=='CONTEXT_COMPRESSION_FAILED'
     assert requests==[] and plugins.calls==[]
 
 
@@ -197,3 +197,57 @@ def test_cancel_during_tool_execution(settings,body):
                 with pytest.raises(asyncio.CancelledError):await task
                 assert plugins.cancelled
     asyncio.run(verify())
+
+
+@pytest.mark.parametrize('recover', [True, False])
+def test_reasoning_only_tool_continuation_recovers_once_without_reexecuting_tool(settings, body, recover):
+    empty = wire([{'choices': [{'delta': {'reasoning_content': '内部推理'}, 'finish_reason': 'stop'}],
+                   'usage': {'prompt_tokens': 8, 'completion_tokens': 3, 'total_tokens': 11}}])
+    events, plugins, requests = run(settings, body, [tool_stream(), empty, answer() if recover else empty])
+    assert len(plugins.calls) == 1
+    assert len(requests) == (3 if recover else 4)
+    assert 'tools' in requests[1] and 'tools' not in requests[2]
+    assert not any(m.get('tool_calls') or m['role'] == 'tool' for m in requests[2]['messages'])
+    assert any('echoed' in m.get('content', '') for m in requests[2]['messages'])
+    assert '内部推理' not in json.dumps(events, ensure_ascii=False)
+    if recover:
+        assert events[-1]['type'] == 'run.completed'
+        assert events[-1]['data']['content'] == '你好'
+        assert events[-1]['data']['usage']['totalTokens'] == 48
+        stages = [s for s in events[-1]['data']['stages'] if s['kind'] == 'model']
+        assert len(stages) == 3
+        assert stages[1]['status'] == 'failed' and stages[1]['usage']['totalTokens'] == 11
+    else:
+        assert events[-1]['type'] == 'run.failed'
+        assert events[-1]['data']['code'] == 'MODEL_EMPTY_RESPONSE'
+        assert not any(e['type'] == 'run.completed' for e in events)
+
+
+def test_bound_knowledge_is_not_retrieved_for_unrelated_followup(settings, body):
+    class UnusedKnowledge:
+        async def get_context(self, request):
+            pytest.fail('时间问题不应调用知识库')
+    body['agentConfig']['knowledgeBaseIds'] = ['kb']
+    body['agentConfig']['pluginIds'] = ['plugin_echo']
+    body['message'] = '现在是几点啊'
+    body['history'] = [{'id': 'old-user', 'role': 'user', 'content': '米提亚美吗'},
+                       {'id': 'old-assistant', 'role': 'assistant', 'content': '米提亚的服装以蓝色为主。'}]
+    requests = []
+    plugins = Plugins()
+    def handler(request):
+        payload = json.loads(request.content)
+        requests.append(payload)
+        if payload.get('tools'):
+            assert any(t['function']['name'] == 'search_bound_knowledge' for t in payload['tools'])
+        else:
+            assert not any(m.get('tool_calls') or m['role'] == 'tool' for m in payload['messages'])
+        return httpx.Response(200, content=tool_stream() if len(requests) == 1 else answer(),
+                              headers={'content-type': 'text/event-stream'})
+    async def verify():
+        async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+            return await collect(RuntimeService(settings, plugins=plugins, knowledge=UnusedKnowledge(), client=client), body)
+    events = asyncio.run(verify())
+    assert events[-1]['type'] == 'run.completed'
+    assert events[-1]['data']['citations'] == []
+    assert not any(e['type'].startswith('knowledge.') for e in events)
+    assert len(plugins.calls) == 1

@@ -126,7 +126,7 @@ export function Conversations(p: ContentProps & { agentId: string }) {
   );
 }
 
-function CollectedTrace({ run }: { run: OperationRun }) {
+export function CollectedTrace({ run }: { run: OperationRun }) {
   const actual = run.observed!;
   const stages = actual.stages ?? [];
   const measured = stages.map(stage => ({
@@ -151,14 +151,16 @@ function CollectedTrace({ run }: { run: OperationRun }) {
     <div className="om-key-value"><span>消息保存状态</span><strong>{actual.messageStatus === 'completed' ? '已保存' : labels[actual.messageStatus ?? ''] ?? '不可用'}</strong></div>
     {actual.errorCode && <Notice title="实际调用异常" tone="failed">{actual.errorCode}</Notice>}
     <h3>已采集执行链路</h3>
-    {!actual.events ? <p>正在读取本轮采集事件…</p> : !actual.events.length ? <p>尚无过程事件，事件在本轮调用结束后保存。</p> : actual.events.filter(event => event.type !== 'runtime.stage').map((event, index) => <details className="om-snippet" key={index}>
-      <summary>{({ 'tool.started': '工具调用开始', 'tool.completed': '工具调用结果', 'knowledge.result': '知识库引用', 'knowledge.retrieval': '实际检索候选与相似度', 'tool.request': '实际工具参数与结果', 'runtime.result': 'Runtime 返回结果', 'run.failed': '调用失败' } as Record<string, string>)[event.type] ?? event.type}</summary>
-      <pre>{JSON.stringify(event.data, null, 2)}</pre>
+    <div className="om-trace-disclosures">
+    {!actual.events ? <p>正在读取本轮采集事件…</p> : !actual.events.length ? <p>尚无过程事件，事件在本轮调用结束后保存。</p> : actual.events.filter(event => event.type !== 'runtime.stage').map((event, index) => <details className="om-snippet om-trace-item" name={`runtime-trace-${run.id}`} key={index}>
+      <summary>{({ 'tool.started': '工具调用开始', 'tool.completed': '工具调用结果', 'knowledge.result': '知识库引用', 'knowledge.retrieval': '检索候选与相似度', 'tool.request': '工具参数与结果', 'runtime.result': '执行结果', 'run.failed': '调用失败' } as Record<string, string>)[event.type] ?? event.type}</summary>
+      <pre tabIndex={0} aria-label="执行记录内容">{JSON.stringify(event.data, null, 2)}</pre>
     </details>)}
     {actual.truncated && <p className="om-note">部分事件已按大小上限截断或省略。</p>}
-    <details className="om-snippet" open={stages.length > 0}><summary>内部阶段（实际采集）</summary>
+    <details className="om-snippet om-trace-item" name={`runtime-trace-${run.id}`}><summary>执行阶段</summary>
       {stages.length > 0 ? <Stages stages={measured} /> : <p>{actual.events ? '暂无阶段数据' : '正在读取本轮阶段数据…'}</p>}
     </details>
+    </div>
   </>;
 }
 

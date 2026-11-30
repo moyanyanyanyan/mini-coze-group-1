@@ -61,7 +61,13 @@ export interface KnowledgeSearchPreview {
     endOffset: number | null;
     sourceRanges: KnowledgeSourceRanges | null;
     score: number;
+    visual?: KnowledgeVisualSource;
   }[];
+}
+
+export interface KnowledgeVisualSource {
+  mimeType: string;
+  location: { pageNumber?: number; slideNumber?: number; path?: string };
 }
 
 export interface KnowledgeCatalogState {
@@ -158,6 +164,7 @@ export interface KnowledgeViewProps {
   confirmation: ReactNode;
   fileInputRef: RefObject<HTMLInputElement | null>;
   getOriginalFileUrl: (documentId: string) => string;
+  getVisualFileUrl?: (chunkId: string) => string;
   onBackToCenter: () => void;
   editDialogOpen: boolean;
   editName: string;

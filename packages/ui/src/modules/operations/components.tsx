@@ -144,6 +144,8 @@ export function Records({
   sourceLabel = '来源',
   initialStatus = '',
   compact = false,
+  paginate = true,
+  pageSize: requestedPageSize,
   searchAction,
 }: {
   id: string;
@@ -155,6 +157,8 @@ export function Records({
   sourceLabel?: string;
   initialStatus?: string;
   compact?: boolean;
+  paginate?: boolean;
+  pageSize?: number;
   searchAction?: ReactNode;
 }) {
   const [filters, setFilters] = useState<Filters>(() => ({
@@ -177,10 +181,10 @@ export function Records({
       (!filters.status || r.status === filters.status || r.statuses?.includes(filters.status)) &&
       (!filters.source || r.source === filters.source),
   );
-  const pageSize = compact ? 4 : 6;
+  const pageSize = requestedPageSize ?? (compact ? 4 : 6);
   const pages = Math.max(1, Math.ceil(filtered.length / pageSize));
   const current = Math.min(filters.page, pages);
-  const shown = filtered.slice((current - 1) * pageSize, current * pageSize);
+  const shown = paginate ? filtered.slice((current - 1) * pageSize, current * pageSize) : filtered;
   return (
     <Panel title={title}>
       {!compact && (
@@ -233,7 +237,7 @@ export function Records({
         </table>
       </div>
       {!shown.length && <Empty />}
-      <Pagination page={current} total={pages} label={`${title}分页`} onChange={page => change({ page })} />
+      {paginate && <Pagination page={current} total={pages} label={`${title}分页`} onChange={page => change({ page })} />}
     </Panel>
   );
 }

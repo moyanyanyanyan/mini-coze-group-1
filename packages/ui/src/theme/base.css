@@ -108,6 +108,7 @@
   /* —— 语义面/遮罩（浅色基线） —— */
   color-scheme: light;
   --surface-muted: #f7f7fa;
+  --sidebar-bg: #fcfaf7;
   --panel-bg: rgba(255, 255, 255, 0.86);
   --panel-bg-soft: rgba(255, 255, 255, 0.72);
   --panel-bg-strong: rgba(255, 255, 255, 0.96);
@@ -185,6 +186,7 @@ header.page-heading { margin-bottom: 24px; }
   --surface-raised: #1c1a24;
   --surface-sunken: #0e0d13;
   --surface-muted: #1a1822;
+  --sidebar-bg: var(--surface-muted);
 
   --panel-bg: rgba(28, 26, 36, 0.9);
   --panel-bg-soft: rgba(28, 26, 36, 0.75);

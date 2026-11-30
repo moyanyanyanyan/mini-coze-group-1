@@ -43,6 +43,16 @@ function props(): KnowledgeViewProps {
 }
 
 describe('knowledge view', () => {
+  it('shows the actual visual hit and its page rather than merging it into text offsets', () => {
+    const input = props();
+    input.documentState.activeTab = 'search';
+    input.getVisualFileUrl = id => `/api/knowledge-chunks/${id}/image?workspaceId=owner`;
+    input.searchState.searchResult = { status: 'HIT', hits: [{ chunkId: 'picture', knowledgeBaseId: 'base-1', documentId: 'document-1', documentTitle: '图文资料', content: '图片相关原文', startOffset: 0, endOffset: 0, sourceRanges: null, score: 0.8, visual: { mimeType: 'image/png', location: { pageNumber: 2 } } }] };
+    const html = renderToStaticMarkup(<KnowledgeView {...input} />);
+    expect(html).toContain('图片语义命中');
+    expect(html).toContain('/api/knowledge-chunks/picture/image?workspaceId=owner');
+    expect(html).toContain('第 2 页');
+  });
   it.each(['CSV', 'HTML', 'JSON', 'DOCX', 'PDF', 'IMAGE'] as const)('offers the original %s file separately from recognized content', (sourceType) => {
     const input = props();
     input.documentState.documentDrawerOpen = true;
@@ -138,6 +148,20 @@ describe('knowledge view', () => {
     input.documentState.documents = [{ ...document, sourceType: 'IMAGE', originalFileName: 'scan.png', status: 'FAILED', error: { message: '图片中没有识别到有效文本' } }];
     const html = renderToStaticMarkup(<KnowledgeView {...input} />);
     expect(html).toContain('图片文字识别失败，请检查图片清晰度后重试。');
+  });
+
+  it.each([
+    ['OCR Worker 内部凭证未配置', 'OCR 服务配置不完整'],
+    ['OCR Worker 无法连接', 'OCR 服务不可用'],
+    ['OCR Worker 内部认证失败', 'OCR 服务认证失败'],
+    ['OCR Worker 当前任务已满', 'OCR 服务繁忙'],
+    ['Excel 文件无法解析', 'Excel 文件无法解析，请检查文件格式、兼容性或是否加密后重试。'],
+  ])('区分服务配置与文件错误：%s', (message, expected) => {
+    const input = props();
+    input.documentState.documents = [{ ...document, status: 'FAILED', error: { message } }];
+    const html = renderToStaticMarkup(<KnowledgeView {...input} />);
+    expect(html).toContain(expected);
+    expect(html).not.toContain('检查图片清晰度');
   });
 
   it('shows a useful message for an unreadable PDF', () => {

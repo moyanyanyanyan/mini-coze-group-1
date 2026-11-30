@@ -39,7 +39,7 @@ import {
   uploadFailed,
   failedStage,
   stageNames,
-  documentStages,
+  documentStageOverview,
 } from "./knowledge-display";
 import type { ContentProps } from "./view-types";
 import type { LinkComponentType } from "../../layouts/types";
@@ -137,7 +137,7 @@ export function StorageRing({
           style={{ '--swatch': `var(--om-k-chart-${index})` } as CSSProperties}>
           <i />
           {href && item.id !== '__other' ? <L to={href(item.id)}>{item.name}</L>
-            : onSelect && item.id !== '__other' ? <button onClick={() => animateOperationsChange(() => onSelect(item.id))}>{item.name}</button>
+            : onSelect && item.id !== '__other' ? <button className="om-k-legend-name" onClick={() => animateOperationsChange(() => onSelect(item.id))}>{item.name}</button>
             : <span>{item.name}</span>}
           <strong>{(item.value / total * 100).toFixed(1)}%</strong><small>{bytes(item.value)}</small>
         </li>)}
@@ -490,16 +490,16 @@ export function BaseFiles(p: ContentProps & { baseId: string }) {
                 <Cell title={<Badge tone={task?.status ?? "neutral"}>{document.observed?.attempts?.latestSource === 'RETRY' && task?.status === 'processing' ? '重新处理中' : taskState(task)}</Badge>}
                   subtitle={document.observed?.attempts?.recordedCount ? `${document.observed.attempts.latestSource === 'RETRY' && task?.status === 'ready' ? '重试后完成 · ' : ''}已记录 ${document.observed.attempts.recordedCount} 次处理` : document.observed ? '历史尚未采集' : '历史记录'} />,
                 <div className="om-file-actions">{task ? (
-                  <L className="om-k-open" to={taskPath(baseId, task.id)}>
-                    查看 <Arrow />
+                  <L className="om-file-view" to={taskPath(baseId, task.id)}>
+                    查看
                   </L>
                 ) : (
                   "—"
                 )}
-                {document.downloadUrl && <a href={document.downloadUrl} download>下载</a>}
+                {document.downloadUrl && <a className="om-file-icon" href={document.downloadUrl} download aria-label={`下载${document.name}`} title="下载原文件"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4" /></svg></a>}
                 {document.observed && p.onDocumentAction && <>
                   {task?.status === 'failed' && <button disabled={Boolean(p.documentActionId) || base.observed?.status === 'DISABLED'} onClick={() => p.onDocumentAction?.(document.id, 'retry')}>重试</button>}
-                  <button disabled={Boolean(p.documentActionId) || task?.status === 'processing'} onClick={() => p.onDocumentAction?.(document.id, 'delete')}>{p.documentActionId === document.id ? '处理中…' : '删除'}</button>
+                  <button type="button" className="om-file-icon om-file-delete" disabled={Boolean(p.documentActionId) || task?.status === 'processing'} aria-label={`删除${document.name}`} title={task?.status === 'processing' ? '请等待处理完成后删除' : '删除文件'} aria-busy={p.documentActionId === document.id} onClick={() => p.onDocumentAction?.(document.id, 'delete')}><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7" /></svg></button>
                 </>}</div>,
               ],
             }))}
@@ -535,8 +535,10 @@ export function Document(p: ContentProps & { baseId: string; taskId: string }) {
   const task = data.tasks.find((t) => t.id === taskId)!;
   const document = data.documents.find((d) => d.id === task.documentId)!;
   const base = data.bases.find((b) => b.id === baseId)!;
-  const chunkTab = new URLSearchParams(p.search).get("tab") === "chunks";
-  const focusError = new URLSearchParams(p.search).get("focus") === "error";
+  const params = new URLSearchParams(p.search);
+  const chunkTab = params.get("tab") === "chunks";
+  const focusError = params.get("focus") === "error";
+  const processingTab = params.get("tab") === "processing" || (!params.has('tab') && (focusError || params.has('historyPage')));
   const [chunkPage, setChunkPage] = useState(1);
   const chunks = uploadFailed(task) ? [] : document.chunks;
   const pages = Math.max(1, Math.ceil(chunks.length / 3));
@@ -582,18 +584,28 @@ export function Document(p: ContentProps & { baseId: string; taskId: string }) {
           </L>
         </Notice>
       )}
-      <nav className="om-tabs" aria-label="文件处理内容">
+      {task.status === 'failed' && <Notice title={taskState(task)} tone="failed">
+        {actual?.error ? `${actual.error.code} · ${actual.error.message}` : task.error || '未提供具体错误原因'}
+        {!processingTab && <L to={`${taskPath(baseId, taskId)}?tab=processing&focus=error`}>查看处理记录</L>}
+      </Notice>}
+      <nav className="om-tabs om-k-file-tabs" aria-label="文件处理内容">
         <L
-          className={!chunkTab ? "is-active" : ""}
+          className={!chunkTab && !processingTab ? "is-active" : ""}
+          aria-current={!chunkTab && !processingTab ? 'page' : undefined}
           to={taskPath(baseId, taskId)}
         >
           文件预览
         </L>
         <L
           className={chunkTab ? "is-active" : ""}
+          aria-current={chunkTab ? 'page' : undefined}
           to={`${taskPath(baseId, taskId)}?tab=chunks`}
         >
           切片预览 · {actual?.chunkCount ?? chunks.length}
+        </L>
+        <L className={processingTab ? 'is-active' : ''} aria-current={processingTab ? 'page' : undefined}
+          to={`${taskPath(baseId, taskId)}?tab=processing`}>
+          处理记录{document.history?.total ? ` · ${document.history.total} 次` : ''}
         </L>
       </nav>
       {chunkTab ? (
@@ -658,36 +670,17 @@ export function Document(p: ContentProps & { baseId: string; taskId: string }) {
             onChange={setChunkPage}
           />
         </Panel>
-      ) : (
-        <div className="om-k-document-layout">
-          <Panel
-            title="文件与解析文本预览"
-            action={
-              <Badge tone={task.status}>
-                {uploadFailed(task) ? "上传失败" : taskState(task)}
-              </Badge>
-            }
-          >
-            <Preview document={document} task={task} />
-          </Panel>
+      ) : processingTab ? (
           <section
-            className={focusError ? "om-k-chain is-focused" : "om-k-chain"}
+            className={focusError ? "om-k-chain om-k-processing is-focused" : "om-k-chain om-k-processing"}
             aria-label="文件处理链路"
           >
-            {actual && <DocumentHistory document={document} baseId={baseId} LinkComponent={L} />}
-            <Panel
+            {actual && document.history?.items.length ? <DocumentHistory key={`${document.id}:${document.history.page}`} document={document} baseId={baseId} LinkComponent={L} /> : <Panel
               title="文件处理链路"
               action={<span className="om-sub">实际处理记录</span>}
             >
-              {latestAttempt ? <div className="om-padding"><Stages stages={documentStages(latestAttempt)} /></div>
+              {latestAttempt ? <div className="om-padding om-k-history-stages"><Stages stages={documentStageOverview(latestAttempt)} /></div>
                 : <p className="om-note">历史未记录完整阶段。当前阶段：{actual ? stageNames[actual.stage] ?? actual.stage : taskState(task)}。</p>}
-              {task.status === "failed" && (
-                <Notice title={taskState(task)} tone="failed">
-                  {actual?.error
-                    ? `${actual.error.code} · ${actual.error.message}`
-                    : task.error || "未提供具体错误原因"}
-                </Notice>
-              )}
               {task.status === "processing" && (
                 <p className="om-note">
                   {!actual && slicingState(task) === "成功"
@@ -695,12 +688,15 @@ export function Document(p: ContentProps & { baseId: string; taskId: string }) {
                     : "处理尚未结束。"}
                 </p>
               )}
-              <L className="om-k-open" to="/workspace/knowledge">
+            </Panel>}
+              <L className="om-k-processing-link" to="/workspace/knowledge">
                 前往知识库模块 <Arrow />
               </L>
-            </Panel>
           </section>
-        </div>
+      ) : (
+        <Panel title="文件与解析文本预览" action={<Badge tone={task.status}>{uploadFailed(task) ? '上传失败' : taskState(task)}</Badge>}>
+          <Preview document={document} task={task} />
+        </Panel>
       )}
     </div>
   );

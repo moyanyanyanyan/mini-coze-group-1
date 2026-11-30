@@ -23,6 +23,18 @@ export class OperationsRunsQuery extends OperationsPageQuery {
   conversationId?: string;
 }
 
+export class OperationsIntegrationQuery extends OperationsPageQuery {
+  @IsOptional()
+  @IsString()
+  @MaxLength(150)
+  pluginId?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(500)
+  path?: string;
+}
+
 export class OperationsSearchQuery extends OperationsPageQuery {
   @IsOptional()
   @Transform(({ value }: { value: unknown }) => typeof value === 'string' ? value.trim() : value)

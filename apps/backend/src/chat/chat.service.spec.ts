@@ -29,6 +29,7 @@ it.each([[0, 0], [5, 5], [100, 12]])('配置 %i 轮时只向 Runtime 发送最�
   ]).flat();
   const findMany = jest.fn().mockResolvedValue(history);
   const prisma = {
+    operationRuntimeRun: { findMany: jest.fn().mockResolvedValue([]) },
     $transaction: (callback: (tx: unknown) => Promise<unknown>) => callback({
       message: { findFirst: jest.fn().mockResolvedValue(null), create },
       conversation: { update: jest.fn().mockResolvedValue({}), updateMany: jest.fn().mockResolvedValue({ count: 1 }) },

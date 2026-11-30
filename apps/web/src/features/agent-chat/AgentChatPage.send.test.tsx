@@ -6,6 +6,7 @@ const harness = vi.hoisted(() => ({
   setters: [] as ReturnType<typeof vi.fn>[],
   stream: vi.fn(),
   refresh: vi.fn(),
+  create: vi.fn(),
 }));
 
 vi.mock('react', async importOriginal => ({
@@ -31,6 +32,7 @@ vi.mock('./use-chat-readiness', () => ({
 vi.mock('./api/chat-api', async importOriginal => ({
   ...await importOriginal<typeof import('./api/chat-api')>(),
   streamMessage: harness.stream,
+  createConversation: harness.create,
 }));
 
 import { ApiError } from '../../shared/api/http';
@@ -41,9 +43,10 @@ const attachment = { id: 'attachment', fileName: '说明.md', sourceType: 'MD', 
 beforeEach(() => {
   vi.clearAllMocks();
   harness.stream.mockReset();
+  harness.create.mockReset();
   harness.cursor = 0;
   harness.setters = [];
-  harness.values = ['conversation', [], [{ id: 'agent', status: 'PUBLISHED', contextLimit: 10, knowledgeBaseBindings: [], model: 'test-model', systemPrompt: '' }], 'agent', [], null, {}, null, null, false, '', [attachment], false, '', false, '', false];
+  harness.values = ['conversation', [], [{ id: 'agent', status: 'PUBLISHED', contextLimit: 10, knowledgeBaseBindings: [], model: 'test-model', systemPrompt: '' }], 'agent', [], null, null, null, null, false, '', [attachment], false, '', false, '', false];
 });
 
 it.each(['SERVICE_NOT_READY', 'ATTACHMENT_INVALID'])('restores attachments and rejects drafts on HTTP %s', async code => {
@@ -79,4 +82,21 @@ it.each(['PARSING', 'FAILED'])('does not accept drafts with %s attachments', asy
   const view = AgentChatPage();
   expect(await view.props.handleSend('我的问题')).toBe(false);
   expect(harness.stream).not.toHaveBeenCalled();
+});
+
+it('creates a conversation for the clicked agent instead of the current agent', async () => {
+  harness.values[2] = [...harness.values[2] as object[], { id: 'other-agent', status: 'DRAFT', knowledgeBaseBindings: [] }];
+  harness.create.mockResolvedValue({ id: 'new-conversation', agentId: 'other-agent' });
+  const view = AgentChatPage();
+  await view.props.handleNewConversation('other-agent');
+  expect(harness.create).toHaveBeenCalledExactlyOnceWith('other-agent');
+  expect(harness.setters[3]).toHaveBeenLastCalledWith('other-agent');
+  expect(harness.setters[0]).toHaveBeenLastCalledWith('new-conversation');
+  expect(harness.setters[4]).toHaveBeenLastCalledWith([]);
+});
+
+it.each(['missing-agent', 'archived-agent'])('does not create conversations for unavailable agent %s', async agentId => {
+  harness.values[2] = [...harness.values[2] as object[], { id: 'archived-agent', status: 'ARCHIVED', knowledgeBaseBindings: [] }];
+  await AgentChatPage().props.handleNewConversation(agentId);
+  expect(harness.create).not.toHaveBeenCalled();
 });

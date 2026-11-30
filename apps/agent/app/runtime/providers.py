@@ -23,7 +23,7 @@ class UnconfiguredKnowledgeProvider:
 
 class UnconfiguredPluginProvider:
     async def list_tools(self, actorId: str, agentId: str, pluginIds: list[str]) -> list[ToolDefinition]:
-        raise ModelError("TOOL_UNAVAILABLE", "插件 Provider 尚未接入；本周不执行自动 Tool Call", 503)
+        raise ModelError("TOOL_UNAVAILABLE", "插件 Provider 尚未配置", 503)
 
     async def execute(self, request: ToolRequest) -> ToolSuccess | ToolFailure:
-        raise ModelError("TOOL_UNAVAILABLE", "本周不执行自动 Tool Call", 503)
+        raise ModelError("TOOL_UNAVAILABLE", "插件执行服务尚未配置", 503)

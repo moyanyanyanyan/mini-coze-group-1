@@ -47,6 +47,34 @@ def test_retrieval_http_and_mapping(settings):
     asyncio.run(verify())
 
 
+def test_retrieval_visual_hit_keeps_picture_context_and_page_citation(settings):
+    async def verify():
+        payload = hit(1)
+        payload["position"] = None
+        payload["content"] = "图片说明与关联原文"
+        payload["visual"] = {"mimeType": "image/png", "location": {"pageNumber": 2}}
+        async with httpx.AsyncClient(transport=httpx.MockTransport(lambda _: wrapped({"status": "HIT", "hits": [payload]}))) as client:
+            result = await HttpKnowledgeProvider(settings, client).get_context(knowledge_request())
+        assert result.chunks[0].content == "图片说明与关联原文"
+        assert result.chunks[0].citation.position == {"pageNumber": 2}
+        assert result.chunks[0].imageDataUrl is None
+        assert result.chunks[0].imageTokens == 0
+        assert "imageDataUrl" not in result.model_dump()["chunks"][0]
+    asyncio.run(verify())
+
+
+def test_visual_retrieval_timeout_is_configurable(settings):
+    async def verify():
+        configured = settings.model_copy(update={"knowledge_timeout": 60})
+        def handler(request):
+            assert request.extensions["timeout"]["read"] == 60
+            assert request.extensions["timeout"]["connect"] == 2
+            return wrapped({"status": "NO_HIT", "hits": []})
+        async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+            await HttpKnowledgeProvider(configured, client).get_context(knowledge_request())
+    asyncio.run(verify())
+
+
 @pytest.mark.parametrize("source_ranges", [None, {
     "version": 1,
     "ranges": [{"path": "content.0", "kind": "paragraph", "startOffset": 10, "endOffset": 20, "overlap": False}],
@@ -117,7 +145,22 @@ def test_retrieval_http_failure(settings, status, code):
     asyncio.run(verify())
 
 
-def test_retrieval_dedup_and_whole_chunk_budget(settings):
+@pytest.mark.parametrize("response_message,expected", [
+    ("请求包含未绑定的知识库", "请求包含未绑定的知识库"),
+    ("Agent 不存在或不可访问", "依赖服务拒绝身份或资源访问"),
+])
+def test_knowledge_forbidden_preserves_confirmed_binding_error(settings, response_message, expected):
+    async def verify():
+        transport = httpx.MockTransport(lambda _: httpx.Response(403, json={"code": 403, "message": response_message}))
+        async with httpx.AsyncClient(transport=transport) as client:
+            with pytest.raises(ModelError) as failure:
+                await HttpKnowledgeProvider(settings, client).get_context(knowledge_request())
+            assert failure.value.code == "KNOWLEDGE_FORBIDDEN"
+            assert str(failure.value) == expected
+    asyncio.run(verify())
+
+
+def test_retrieval_dedup_keeps_full_candidates_for_runtime_budget(settings):
     async def verify():
         duplicate = hit(1)
         duplicate["score"] = 0.99
@@ -126,12 +169,11 @@ def test_retrieval_dedup_and_whole_chunk_budget(settings):
         data = {"status": "HIT", "hits": [hit(1), duplicate, oversize, hit(2)]}
         async with httpx.AsyncClient(transport=httpx.MockTransport(lambda r: wrapped(data))) as client:
             result = await HttpKnowledgeProvider(settings, client).get_context(knowledge_request())
-        assert [c.citation.chunkId for c in result.chunks] == ["1", "2"]
-        assert result.chunks[0].score == 0.99
+        assert [c.citation.chunkId for c in result.chunks] == ["10", "1", "2"]
+        assert result.chunks[1].score == 0.99
         async with httpx.AsyncClient(transport=httpx.MockTransport(lambda r: wrapped({"status": "HIT", "hits": [oversize]}))) as client:
-            with pytest.raises(ModelError) as caught:
-                await HttpKnowledgeProvider(settings, client).get_context(knowledge_request())
-            assert caught.value.code == "KNOWLEDGE_CONTEXT_TOO_LARGE"
+            result = await HttpKnowledgeProvider(settings, client).get_context(knowledge_request())
+            assert result.status == 'matched' and result.chunks[0].content == '长' * 12001
     asyncio.run(verify())
 
 

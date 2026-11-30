@@ -119,6 +119,7 @@ export async function extractOfficeDocument(
   bytes: Uint8Array,
   filename: string,
   worker: Pick<OcrWorkerClient, 'recognizeImage'>,
+  allowVisualOnly = false,
 ): Promise<OfficeDocumentParseResult> {
   if (bytes.byteLength === 0) {
     throw new DocumentContentError('EMPTY_CONTENT', 'Office 文档内容不能为空');
@@ -277,7 +278,7 @@ export async function extractOfficeDocument(
   }
 
   applyOfficeImageText(document, textsByImage);
-  if (!document.rawText) {
+  if (!document.rawText && !(allowVisualOnly && document.images.some(image => image.attachmentIndex !== null))) {
     throw new DocumentContentError(
       'EMPTY_CONTENT',
       `${formatLabel(format)}中没有可提取的文本`,

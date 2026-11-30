@@ -10,7 +10,7 @@ it('renders separate agent groups, counts, and an unclassified group', () => {
       { id: 'two', title: '旧记录', agentId: null, updatedAt: '2026-01-02T00:00:00.000Z' },
     ]}
     conversationId="one" disabled={false} onSelect={() => {}} onDelete={() => {}}
-    onRename={async () => true}
+    onRename={async () => true} onCreate={() => {}}
   />);
 
   expect(markup).toContain('智能体 A');
@@ -25,4 +25,8 @@ it('renders separate agent groups, counts, and an unclassified group', () => {
   expect(markup).not.toContain('<small');
   expect(markup).not.toContain('2026/1/1');
   expect(markup).not.toContain('title="第一段对话"');
+  expect(markup).toContain('aria-label="与智能体 A新建对话"');
+  expect(markup).toContain('aria-label="与智能体 B新建对话"');
+  expect(markup).toContain('aria-label="智能体对话操作：智能体 A"');
+  expect(markup).not.toContain('aria-label="与未归类对话新建对话"');
 });

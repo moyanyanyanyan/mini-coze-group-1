@@ -2,6 +2,25 @@
 
 ## Environment
 
+### 从项目根目录启动（Windows）
+
+使用 Python 3.12 为现有 OCR Worker 创建独立环境，不要把 Paddle 安装到 Agent 环境：
+
+```powershell
+python -m venv .venv-ocr
+.\.venv-ocr\Scripts\python.exe -m pip install -r apps/ocr-worker/requirements.txt
+.\.venv-ocr\Scripts\python.exe apps/ocr-worker/download_models.py
+pnpm dev:ocr
+```
+
+创建环境时的 `python` 应为 Python 3.12。模型下载脚本只在显式执行时联网，使用 Paddle 官方发布的 PP-OCRv5 Mobile 检测和识别模型；已有完整模型时跳过下载。
+
+启动前在根目录 `.env` 配置 `OCR_WORKER_TOKEN` 为本地随机凭证，以及 `OCR_WORKER_URL=http://127.0.0.1:8001`。`pnpm dev:ocr` 自动读取这份 `.env`，Backend 与 Worker 使用同一凭证；不要把真实凭证提交到仓库。`OCR_PYTHON` 可指定已有独立环境的 Python 可执行文件，`OCR_MODEL_DIR` 可指定模型目录。
+
+`pnpm dev` 现在会同时启动 Web、Backend、Agent 和 OCR Worker；首次使用前仍需执行以上环境与模型安装。服务仅绑定本机，`http://127.0.0.1:8001/ready` 返回 `modelInitialized: true` 后再重新处理资料。知识库的 PNG、JPG、JPEG、WEBP 及 Office 内嵌图片统一使用此 Worker，不依赖 Agent 的旧 OCR 环境。
+
+无文字的纯立绘需要现有的视觉描述能力：在根目录 `.env` 设置 `VISION_ENABLED=true`、`VISION_BASE_URL`、`VISION_API_KEY` 和支持图片输入的 `VISION_MODEL`，然后重启 Backend 与 Agent。WEBP 保留 OCR 与视觉描述的组合，任一结果可用即可入库。此次真实验证使用 `Qwen/Qwen3-VL-8B-Instruct` 生成中文图片描述，再进入同一切片、向量和检索流程。以下为原有部署细节。
+
 The independent Windows environment used for this experiment is
 `C:\Users\27968\AppData\Local\Temp\minicoze-paddleocr-py312`.
 The precise requirements are documented in `requirements.txt`; this directory

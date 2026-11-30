@@ -87,6 +87,9 @@ model KnowledgeChunk {
   endOffset       Int
   enabled         Boolean               @default(true)
   sourceRanges    Json?
+  imageBytes      Bytes?
+  imageMimeType   String?
+  visualLocation  Json?
   vector          KnowledgeChunkVector?
 
   @@unique([documentId, position])

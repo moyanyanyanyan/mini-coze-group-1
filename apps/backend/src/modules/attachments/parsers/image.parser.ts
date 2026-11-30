@@ -1,5 +1,5 @@
 import { Logger } from '@nestjs/common';
-import type { AttachmentInput } from '../attachment.types';
+import { AttachmentError, type AttachmentInput } from '../attachment.types';
 import type { OcrClient } from '../ocr.client';
 import type { VisionClient } from '../vision.client';
 
@@ -36,5 +36,10 @@ export async function parseImage(
   const parts: string[] = [];
   if (description) {parts.push(`【图片内容】\n${description}`);}
   if (text) {parts.push(`【图片文字】\n${text}`);}
+  // 没有可用结果时保留服务故障原因，不能把配置或连接错误伪装成空图片。
+  if (parts.length === 0 && ocrResult.status === 'rejected') {
+    if (ocrResult.reason instanceof AttachmentError) throw ocrResult.reason;
+    throw new AttachmentError('OCR_UNAVAILABLE', 'OCR 服务识别失败');
+  }
   return parts.join('\n\n');
 }

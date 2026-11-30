@@ -6,6 +6,7 @@ import { KnowledgeService } from './knowledge.service';
 import { KnowledgeDocumentController } from './documents/knowledge-document.controller';
 import { KnowledgeDocumentService } from './documents/knowledge-document.service';
 import { EmbeddingClient } from '../../integrations/embedding.client';
+import { MultimodalClient } from '../../integrations/multimodal.client';
 import { OcrWorkerClient } from '../../integrations/ocr-worker.client';
 import { KnowledgeRetrievalController } from './retrieval/knowledge-retrieval.controller';
 import { KnowledgeRetrievalService } from './retrieval/knowledge-retrieval.service';
@@ -33,7 +34,7 @@ import { OperationTelemetryModule } from '../operations/collection/telemetry.mod
     }),
   })],
   controllers: [KnowledgeController, KnowledgeDocumentController, KnowledgeRetrievalController, KnowledgePreviewController],
-  providers: [KnowledgeService, KnowledgeDocumentService, KnowledgeRetrievalService, KnowledgeRetrievalAccess, KnowledgePreviewService, KnowledgeWorkspaceGuard, EmbeddingClient, OcrWorkerClient],
+  providers: [KnowledgeService, KnowledgeDocumentService, KnowledgeRetrievalService, KnowledgeRetrievalAccess, KnowledgePreviewService, KnowledgeWorkspaceGuard, EmbeddingClient, MultimodalClient, OcrWorkerClient],
   exports: [KnowledgeService],
 })
 export class KnowledgeModule {}

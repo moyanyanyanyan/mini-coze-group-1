@@ -84,7 +84,9 @@ describe('原运行页面内接入采集数据', () => {
     }));
     data.runs[0].observed!.stages = parseRuntimeStages(data.runs[0].observed!.events!.map(event => event.data));
     const html = renderToStaticMarkup(<OperationsView data={data} pathname={path} search={`run=${run.id}`} LinkComponent={Link} />);
-    expect(html).toContain('内部阶段（实际采集');
+    expect(html).toContain('>执行阶段</summary>');
+    expect(html).toContain('name="runtime-trace-actual-run"');
+    expect(html).not.toContain('class="om-snippet om-trace-item" name="runtime-trace-actual-run" open');
     expect(html).toContain('模型调用 · 第 2 轮');
     expect(html).toContain('返回 0 个切片');
     expect(html).toContain('本轮已报告 Token：输入 0 / 输出 0');
@@ -174,6 +176,7 @@ describe('原运行页面内接入采集数据', () => {
     const path = '/workspace/operations/knowledge/kb/documents/doc';
     const data = await loadOperations(path, '', 'owner');
     expect(data.documents[0].chunks[0].content).toBe('实际切片正文');
+    expect(vi.mocked(get).mock.calls.some(([url]) => url.endsWith('/attempts?pageSize=5&page=1'))).toBe(true);
     expect(data.tasks[0].observed?.stage).toBe('COMPLETED');
     const html = renderToStaticMarkup(<OperationsView data={data} pathname={path} search="" LinkComponent={Link} />);
     expect(html).toContain('实际文档');
@@ -181,7 +184,9 @@ describe('原运行页面内接入采集数据', () => {
     expect(html).toContain('12 B');
     expect(html).toContain('实际解析正文');
     expect(html).not.toContain('模拟预览 · 非真实原文件');
-    expect(html).toContain('历史未记录完整阶段');
+    expect(html).not.toContain('历史未记录完整阶段');
+    const processingHtml = renderToStaticMarkup(<OperationsView data={data} pathname={path} search="tab=processing" LinkComponent={Link} />);
+    expect(processingHtml).toContain('历史未记录完整阶段');
     expect(html).not.toContain('文件接收成功');
     const chunksHtml = renderToStaticMarkup(<OperationsView data={data} pathname={path} search="tab=chunks" LinkComponent={Link} />);
     expect(chunksHtml).toContain('实际切片正文');

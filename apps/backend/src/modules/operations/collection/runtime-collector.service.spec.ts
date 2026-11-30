@@ -16,7 +16,7 @@ function setup() {
 afterEach(() => jest.restoreAllMocks());
 
 describe('operations 内部 Runtime 采集', () => {
-  const stage = { stageId: 'stage-1', kind: 'model', startedAt: '2026-11-14T00:00:00Z', durationMs: 120, status: 'completed', round: 1, model: 'model', usage: { promptTokens: 10, completionTokens: 2, totalTokens: 12 } };
+  const stage = { stageId: 'stage-1', kind: 'model', purpose: 'answer', startedAt: '2026-11-14T00:00:00Z', durationMs: 120, status: 'completed', round: 1, model: 'model', usage: { promptTokens: 10, completionTokens: 2, totalTokens: 12 } };
 
   it('只保存校验后的阶段字段，保留逐轮 usage 且不重复累计总用量', async () => {
     jest.spyOn(RuntimeClientService.prototype, 'run').mockResolvedValue({ ...result, stages: [{ ...stage, prompt: '不可保存的提示词' }, { ...stage, stageId: 'bad', durationMs: -1 }] });

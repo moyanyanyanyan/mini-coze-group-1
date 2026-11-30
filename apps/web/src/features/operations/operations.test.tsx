@@ -128,8 +128,8 @@ describe('运行管理页面与边界', () => {
     const failure = render(taskPath('kb-1', 'task-1-3'));
     expect(failure).not.toContain('文件接收成功');
     expect(failure).toContain('向量化服务暂时不可用');
-    expect(failure).toContain('历史未记录完整阶段');
-    const processing = render(taskPath('kb-1', 'task-1-4'));
+    expect(render(taskPath('kb-1', 'task-1-3'), 'tab=processing')).toContain('历史未记录完整阶段');
+    const processing = render(taskPath('kb-1', 'task-1-4'), 'tab=processing');
     expect(processing).toContain('正在生成向量');
     expect(processing).toContain('已生成，尚未入库');
     expect(processing).not.toContain('历史快照');
@@ -179,6 +179,19 @@ describe('会话执行详情渐进展开', () => {
 });
 
 describe('知识库运行三层界面', () => {
+  it('文件预览与处理链路分开，错误入口直接打开处理记录', () => {
+    const path = taskPath('kb-1', 'task-1-5');
+    const preview = render(path);
+    expect(preview).toContain('文件与解析文本预览');
+    expect(preview).not.toContain('aria-label="文件处理链路"');
+    expect(preview).toContain('?tab=processing');
+    const processing = render(path, 'tab=processing');
+    expect(processing).toContain('aria-label="文件处理链路"');
+    expect(processing).not.toContain('文件与解析文本预览');
+    expect(processing).toContain('aria-current="page"');
+    expect(render(taskPath('kb-2', 'task-demo-chunk'), 'focus=error')).toContain('aria-label="文件处理链路"');
+    expect(render(path, 'historyPage=2')).toContain('aria-label="文件处理链路"');
+  });
   it('首页展示容量分布、知识库卡片及指向具体处理的错误入口', () => {
     const html = render(`${operationsRoot}/knowledge`);
     expect(html).toContain('文件存储分布');
