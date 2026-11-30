@@ -26,10 +26,14 @@ function setup(sourceType: 'PDF' | 'TXT' | 'JSON' | 'TEXT' | 'IMAGE' | 'DOCX' | 
     knowledgeDocument: { update: jest.fn().mockResolvedValue({}) },
   };
   const prisma = {
-    knowledgeBase: { findUnique: jest.fn().mockResolvedValue({ id: 'kb', workspaceId: 'ws', status: 'ACTIVE' }) },
+    knowledgeBase: { findUniqueOrThrow: jest.fn().mockResolvedValue({ workspaceId: 'ws' }), findUnique: jest.fn().mockResolvedValue({ id: 'kb', workspaceId: 'ws', status: 'ACTIVE' }) },
     knowledgeDocument: {
       findUniqueOrThrow: jest.fn().mockResolvedValue({ id: 'doc', knowledgeBaseId: 'kb', sourceType, sourceBytes, originalFileName }),
       update: jest.fn().mockImplementation(async ({ data }: { data: Record<string, unknown> }) => {
+        if (data.status === 'FAILED') {
+          expect(data.stage).toBeUndefined();
+          expect(updates.filter(update => update.stage).at(-1)?.stage).toBe('EXTRACTING');
+        }
         updates.push(data);
         return {};
       }),
@@ -134,7 +138,7 @@ describe('KnowledgeDocumentService PDF integration', () => {
     resolveText(pages('PDF extracted content'));
     await pending;
     expect(updates).toContainEqual({ rawText: 'PDF extracted content', stage: 'CHUNKING' });
-    expect(embedding.embed).toHaveBeenCalledWith(['PDF extracted content']);
+    expect(embedding.embed).toHaveBeenCalledWith(['PDF extracted content'], { ownerId: 'ws', source: 'indexing', knowledgeBaseIds: ['kb'], documentId: 'doc' });
     expect(ocr.recognizePdfPages).not.toHaveBeenCalled();
     expect(tx.knowledgeChunk.createMany).toHaveBeenCalledWith({ data: [expect.objectContaining({ content: 'PDF extracted content' })] });
     expect(tx.knowledgeDocument.update).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ status: 'READY', stage: 'COMPLETED' }) }));
@@ -143,11 +147,11 @@ describe('KnowledgeDocumentService PDF integration', () => {
 
   it('records INVALID_PDF as a content failure before embedding', async () => {
     pdfExtractor.mockRejectedValue(new DocumentContentError('INVALID_PDF', 'PDF 文件无法解析'));
-    const { service, embedding, prisma, updates } = setup('PDF', new Uint8Array([1]));
+    const { service, embedding, prisma, updates } = setup('PDF', Buffer.from('%PDF invalid'));
 
     await process(service);
 
-    expect(updates).toContainEqual({ status: 'FAILED', stage: 'FAILED', errorCode: 'INVALID_PDF', errorMessage: 'PDF 文件无法解析' });
+    expect(updates).toContainEqual({ status: 'FAILED', errorCode: 'INVALID_PDF', errorMessage: 'PDF 文件无法解析' });
     expect(updates).not.toContainEqual(expect.objectContaining({ stage: 'CHUNKING' }));
     expect(embedding.embed).not.toHaveBeenCalled();
     expect(prisma.$transaction).not.toHaveBeenCalled();
@@ -163,7 +167,7 @@ describe('KnowledgeDocumentService PDF integration', () => {
 
     expect(ocr.recognizePdfPages).toHaveBeenCalledWith(bytes, 'document.pdf', [1], 200);
     expect(updates).toContainEqual({ rawText: 'scanned body', stage: 'CHUNKING' });
-    expect(embedding.embed).toHaveBeenCalledWith(['scanned body']);
+    expect(embedding.embed).toHaveBeenCalledWith(['scanned body'], { ownerId: 'ws', source: 'indexing', knowledgeBaseIds: ['kb'], documentId: 'doc' });
     expect(tx.knowledgeChunk.createMany).toHaveBeenCalledWith({ data: [expect.objectContaining({ content: 'scanned body' })] });
     expect(tx.knowledgeDocument.update).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ status: 'READY' }) }));
   });
@@ -183,7 +187,7 @@ describe('KnowledgeDocumentService PDF integration', () => {
     finishOcr({ status: 'ok', pages: [ocrPage(1, 'awaited text')] });
     await pending;
     expect(updates).toContainEqual({ rawText: 'awaited text', stage: 'CHUNKING' });
-    expect(embedding.embed).toHaveBeenCalledWith(['awaited text']);
+    expect(embedding.embed).toHaveBeenCalledWith(['awaited text'], { ownerId: 'ws', source: 'indexing', knowledgeBaseIds: ['kb'], documentId: 'doc' });
   });
 
   it('OCRs pages consisting only of repeated headers, footers and page numbers', async () => {
@@ -208,7 +212,7 @@ describe('KnowledgeDocumentService PDF integration', () => {
     expect(ocr.recognizePdfPages).toHaveBeenCalledWith(expect.any(Buffer), 'document.pdf', [2], 200);
     const rawText = 'native first\n\nOCR second\n\nnative third';
     expect(updates).toContainEqual({ rawText, stage: 'CHUNKING' });
-    expect(embedding.embed).toHaveBeenCalledWith([rawText]);
+    expect(embedding.embed).toHaveBeenCalledWith([rawText], { ownerId: 'ws', source: 'indexing', knowledgeBaseIds: ['kb'], documentId: 'doc' });
     expect(rawText).not.toContain('\n\n2\n\n');
   });
 
@@ -219,7 +223,7 @@ describe('KnowledgeDocumentService PDF integration', () => {
 
     await process(service);
 
-    expect(updates).toContainEqual(expect.objectContaining({ status: 'FAILED', stage: 'FAILED', errorCode: 'OCR_INVALID_RESPONSE' }));
+    expect(updates).toContainEqual(expect.objectContaining({ status: 'FAILED', errorCode: 'OCR_INVALID_RESPONSE' }));
     expect(updates).not.toContainEqual(expect.objectContaining({ stage: 'CHUNKING' }));
     expect(embedding.embed).not.toHaveBeenCalled();
   });
@@ -234,7 +238,7 @@ describe('KnowledgeDocumentService PDF integration', () => {
 
     await process(service);
 
-    expect(updates).toContainEqual({ status: 'FAILED', stage: 'FAILED', errorCode: `OCR_${code}`, errorMessage: 'OCR request failed' });
+    expect(updates).toContainEqual({ status: 'FAILED', errorCode: `OCR_${code}`, errorMessage: 'OCR request failed' });
     expect(embedding.embed).not.toHaveBeenCalled();
     expect(prisma.$transaction).not.toHaveBeenCalled();
   });
@@ -246,7 +250,7 @@ describe('KnowledgeDocumentService PDF integration', () => {
 
     await process(service);
 
-    expect(updates).toContainEqual({ status: 'FAILED', stage: 'FAILED', errorCode: 'OCR_UNAVAILABLE', errorMessage: 'OCR Worker 无法连接' });
+    expect(updates).toContainEqual({ status: 'FAILED', errorCode: 'OCR_UNAVAILABLE', errorMessage: 'OCR Worker 无法连接' });
     expect(updates).not.toContainEqual(expect.objectContaining({ stage: 'CHUNKING' }));
     expect(embedding.embed).not.toHaveBeenCalled();
   });
@@ -261,7 +265,7 @@ describe('KnowledgeDocumentService PDF integration', () => {
     expect(pdfExtractor).not.toHaveBeenCalled();
     expect(ocr.recognizePdfPages).not.toHaveBeenCalled();
     expect(updates).toContainEqual({ rawText: expected, stage: 'CHUNKING' });
-    expect(embedding.embed).toHaveBeenCalledWith([expected]);
+    expect(embedding.embed).toHaveBeenCalledWith([expected], { ownerId: 'ws', source: 'indexing', knowledgeBaseIds: ['kb'], documentId: 'doc' });
     expect(tx.knowledgeDocument.update).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ status: 'READY' }) }));
   });
 });
@@ -335,7 +339,7 @@ describe('KnowledgeDocumentService image integration', () => {
     const { service, prisma } = setup('TEXT', new Uint8Array());
     await expect(service.createFile('kb', 'ws', undefined, {
       originalname: 'animation.gif', buffer: Buffer.from('GIF89a'), size: 6, mimetype: 'image/gif',
-    })).rejects.toThrow(/只支持/);
+    })).rejects.toThrow(/不支持/);
     expect(prisma.knowledgeDocument.create).not.toHaveBeenCalled();
   });
 
@@ -349,7 +353,7 @@ describe('KnowledgeDocumentService image integration', () => {
     expect(pdfExtractor).not.toHaveBeenCalled();
     expect(ocr.recognizePdfPages).not.toHaveBeenCalled();
     expect(updates).toContainEqual({ rawText: '发票金额 100 元', stage: 'CHUNKING' });
-    expect(embedding.embed).toHaveBeenCalledWith(['发票金额 100 元']);
+    expect(embedding.embed).toHaveBeenCalledWith(['发票金额 100 元'], { ownerId: 'ws', source: 'indexing', knowledgeBaseIds: ['kb'], documentId: 'doc' });
     expect(tx.knowledgeChunk.createMany).toHaveBeenCalledWith({
       data: [expect.objectContaining({ content: '发票金额 100 元' })],
     });
@@ -379,7 +383,7 @@ describe('KnowledgeDocumentService image integration', () => {
     await process(service);
 
     expect(updates).toContainEqual({
-      status: 'FAILED', stage: 'FAILED', errorCode: 'EMPTY_CONTENT', errorMessage: '图片中没有识别到有效文本',
+      status: 'FAILED', errorCode: 'EMPTY_CONTENT', errorMessage: '图片中没有识别到有效文本',
     });
     expect(updates).not.toContainEqual(expect.objectContaining({ stage: 'CHUNKING' }));
     expect(embedding.embed).not.toHaveBeenCalled();
@@ -394,7 +398,7 @@ describe('KnowledgeDocumentService image integration', () => {
     await process(service);
 
     expect(updates).toContainEqual({
-      status: 'FAILED', stage: 'FAILED', errorCode: 'OCR_UNAVAILABLE', errorMessage: 'OCR Worker 无法连接',
+      status: 'FAILED', errorCode: 'OCR_UNAVAILABLE', errorMessage: 'OCR Worker 无法连接',
     });
     expect(embedding.embed).not.toHaveBeenCalled();
   });
@@ -462,7 +466,7 @@ describe('KnowledgeDocumentService image integration', () => {
 
     expect(ocr.recognizeImage).not.toHaveBeenCalled();
     expect(updates).toContainEqual({
-      status: 'FAILED', stage: 'FAILED', errorCode: 'UNSUPPORTED_FILE', errorMessage: '图片文档缺少有效的原始文件名',
+      status: 'FAILED', errorCode: 'UNSUPPORTED_FILE', errorMessage: '图片文档缺少有效的原始文件名',
     });
     expect(embedding.embed).not.toHaveBeenCalled();
   });
@@ -490,7 +494,7 @@ describe('KnowledgeDocumentService Office integration', () => {
     await process(service);
 
     expect(updates).toContainEqual({ rawText: `\t${text}`, stage: 'CHUNKING' });
-    expect(embedding.embed).toHaveBeenCalledWith([text]);
+    expect(embedding.embed).toHaveBeenCalledWith([text], { ownerId: 'ws', source: 'indexing', knowledgeBaseIds: ['kb'], documentId: 'doc' });
     const rows = tx.knowledgeChunk.createMany.mock.calls[0][0].data;
     expect(rows[0]).toMatchObject({ content: text, startOffset, endOffset: startOffset + text.length });
     expect(rows[0].sourceRanges.ranges[0]).toMatchObject({

@@ -2,7 +2,9 @@ import {
   BadRequestException,
   Body,
   Controller,
+  Get,
   Logger,
+  HttpException,
   Param,
   Post,
   Res,
@@ -25,6 +27,7 @@ import type { RuntimeSseEvent } from './runtime-client.service';
  *    前端只认右边这几个值，后端换 Runtime 实现也不影响它。
  */
 const INTERNAL_TO_OUTBOUND: Record<string, string> = {
+  SERVICE_NOT_READY: 'SERVICE_NOT_READY',
   INTERNAL_UNAUTHORIZED: 'MODEL_ERROR',
   INTERNAL_NOT_CONFIGURED: 'MODEL_ERROR',
   RUNTIME_UNAVAILABLE: 'MODEL_ERROR',
@@ -80,6 +83,11 @@ export class ChatController {
     private readonly agents: AgentsService,
   ) {}
 
+  @Get(':id/memory')
+  memory(@Param('id') id: string, @CurrentUser() user: CurrentUserPayload) {
+    return this.chat.memory(id, user.id);
+  }
+
   /**
    * SSE 流式聊天。B3 的 POST /:id/messages 保持非流式不动，两者并存。
    *  对外 lane：这是网页端唯一入口，公开 API 走 D 模块自己的 controller。
@@ -98,6 +106,8 @@ export class ChatController {
       throw new BadRequestException('请先选择智能体');
     }
     await this.agents.getAgentConfig(conversation.agentId, user.id);
+    await this.chat.assertReady();
+
     // 附件不合法要在写 SSE 头之前拦下来，否则只能以事件帧报错
     await this.chat.assertAttachments(id, dto.attachmentIds);
     this.chat.acquire(id);
@@ -129,6 +139,9 @@ export class ChatController {
       }
     } catch (error) {
       this.logger.error(`聊天流异常 conversationId=${id}`, error as Error);
+      const detail = error instanceof HttpException ? error.getResponse() : null;
+      const notReady = detail !== null && typeof detail === 'object' && 'code' in detail && detail.code === 'SERVICE_NOT_READY';
+      const compressionFailed = detail !== null && typeof detail === 'object' && 'code' in detail && detail.code === 'CONTEXT_COMPRESSION_FAILED';
       if (!res.writableEnded) {
         res.write(frame({
           runId: lastEvent?.runId ?? randomUUID(),
@@ -136,7 +149,7 @@ export class ChatController {
           seq: (lastEvent?.seq ?? 0) + 1,
           timestamp: new Date().toISOString(),
           type: 'run.failed',
-          data: { code: 'MODEL_ERROR', message: '生成失败，请稍后重试', retryable: true },
+          data: { code: notReady ? 'SERVICE_NOT_READY' : compressionFailed ? 'CONTEXT_COMPRESSION_FAILED' : 'MODEL_ERROR', message: notReady ? '对话服务尚未就绪，请稍后重试' : compressionFailed ? '历史摘要生成失败，请重试；原始对话已保留' : '生成失败，请稍后重试', retryable: true },
         }));
       }
     } finally {

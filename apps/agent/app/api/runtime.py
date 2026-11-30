@@ -9,9 +9,10 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse, StreamingResponse
 
 from app.config import get_settings
+from app.readiness import require_ready
 from app.runtime.errors import ModelError
 from app.runtime.deepseek import test_model_connection
-from app.runtime.schemas import ModelTestRequest, RuntimeRequest
+from app.runtime.schemas import ContextCompressionRequest, ContextPreviewRequest, ModelTestRequest, RuntimeRequest
 from app.runtime.service import RuntimeService
 from app.runtime.providers import HttpKnowledgeProvider
 from app.runtime.http_providers import HttpPluginProvider
@@ -31,7 +32,7 @@ def internal_auth(request: Request) -> None:
         raise ModelError("INTERNAL_UNAUTHORIZED", "内部服务凭证无效", 401)
 
 
-router = APIRouter(prefix="/internal/runtime", dependencies=[Depends(internal_auth)])
+router = APIRouter(prefix="/internal/runtime", dependencies=[Depends(internal_auth), Depends(require_ready)])
 
 
 @router.post("/run")
@@ -44,6 +45,16 @@ async def run(body: RuntimeRequest, runtime: RuntimeService = Depends(get_runtim
 async def test_model(body: ModelTestRequest):
     """内部排查接口：真实发起最小请求，返回结果、耗时与错误类型，不回显 Key。"""
     return await test_model_connection(body.connection, body.type, settings=get_settings())
+
+
+@router.post("/context/preview")
+async def preview_context(body: ContextPreviewRequest, runtime: RuntimeService = Depends(get_runtime)):
+    return await runtime.preview_context(body)
+
+
+@router.post("/context/compress")
+async def compress_context(body: ContextCompressionRequest, runtime: RuntimeService = Depends(get_runtime)):
+    return await runtime.compress_context(body)
 
 
 async def sse_events(runtime: RuntimeService, body: RuntimeRequest):
@@ -91,6 +102,7 @@ async def stream(body: RuntimeRequest, runtime: RuntimeService = Depends(get_run
 
 async def runtime_error(request: Request, exc: ModelError) -> JSONResponse:
     return JSONResponse(status_code=exc.status, content={
+        **({"stages": exc.stages} if exc.stages is not None else {}),
         "statusCode": exc.status, "message": exc.message, "path": request.url.path,
         "timestamp": datetime.now(timezone.utc).isoformat(),
     }, headers={"X-Runtime-Error-Code": exc.code})

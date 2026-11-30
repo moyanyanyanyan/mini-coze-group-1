@@ -33,6 +33,12 @@
   --surface-raised: #ffffff;
   --surface-sunken: #f3f0e9;
 
+  /* 页面统一沿用首页的紫色柔光与米白底，卡片单独使用 surface-raised。 */
+  --page-background:
+    radial-gradient(circle at 80% 3%, rgba(169, 150, 232, .24), transparent 27rem),
+    radial-gradient(circle at 8% 20%, rgba(255, 219, 160, .24), transparent 24rem),
+    var(--surface);
+
   /* —— 妙搭积木色 —— */
   --block-violet: #7258d6;
   --block-cyan: #5fc9c3;
@@ -96,10 +102,13 @@
   --page-gutter: clamp(20px, 3vw, 40px);
   --page-max: 1280px;
   --editor-header: 56px;
+  --page-heading-size: var(--fs-700);
+  --page-heading-space: clamp(24px, 2.5vw, 32px);
 
   /* —— 语义面/遮罩（浅色基线） —— */
   color-scheme: light;
   --surface-muted: #f7f7fa;
+  --sidebar-bg: #fcfaf7;
   --panel-bg: rgba(255, 255, 255, 0.86);
   --panel-bg-soft: rgba(255, 255, 255, 0.72);
   --panel-bg-strong: rgba(255, 255, 255, 0.96);
@@ -124,6 +133,28 @@
   --info-700: #1d4ed8;
   --info-100: #dbeafe;
 }
+
+/* 工作区页面共用标题层级，说明文字与操作区沿用各模块布局。 */
+.page-heading .page-heading-title {
+  margin: 0;
+  color: var(--ink-900);
+  font-family: inherit;
+  font-size: var(--page-heading-size);
+  font-weight: 650;
+  line-height: 1.35;
+  letter-spacing: -.02em;
+  overflow-wrap: anywhere;
+}
+.page-heading .page-heading-description {
+  margin: 6px 0 0;
+  color: var(--ink-500);
+  font-size: var(--fs-300);
+  font-weight: 400;
+  line-height: 1.6;
+}
+header.page-heading { margin-bottom: 24px; }
+.api-doc-hero.page-heading { padding-bottom: 24px; }
+.api-doc-hero.page-heading::before, .api-doc-hero.page-heading::after { content: none; }
 
 /* —— 深色主题：只覆盖语义变量，组件无需改结构 —— */
 [data-theme='dark'] {
@@ -155,6 +186,7 @@
   --surface-raised: #1c1a24;
   --surface-sunken: #0e0d13;
   --surface-muted: #1a1822;
+  --sidebar-bg: var(--surface-muted);
 
   --panel-bg: rgba(28, 26, 36, 0.9);
   --panel-bg-soft: rgba(28, 26, 36, 0.75);
@@ -303,9 +335,7 @@ body {
   min-height: 100vh;
   margin: 0;
   font-size: calc(16px * var(--ui-font-scale));
-  background:
-    radial-gradient(circle at 85% 0%, rgba(114, 88, 214, .05), transparent 28rem),
-    var(--surface);
+  background: var(--page-background);
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 }

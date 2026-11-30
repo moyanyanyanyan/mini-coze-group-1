@@ -12,7 +12,7 @@ export interface KnowledgeDocument {
   id: string;
   knowledgeBaseId: string;
   title: string;
-  sourceType: 'TEXT' | 'TXT' | 'JSON' | 'PDF' | 'IMAGE' | 'DOCX' | 'PPTX' | 'MARKDOWN' | 'HTML';
+  sourceType: 'TEXT' | 'TXT' | 'JSON' | 'PDF' | 'IMAGE' | 'DOCX' | 'PPTX' | 'MARKDOWN' | 'HTML' | 'MD' | 'XLSX' | 'CSV' | 'PNG' | 'JPG' | 'JPEG' | 'WEBP';
   originalFileName: string | null;
   status: 'PROCESSING' | 'READY' | 'FAILED';
   stage: 'VALIDATING' | 'EXTRACTING' | 'CHUNKING' | 'EMBEDDING' | 'PERSISTING' | 'COMPLETED' | 'FAILED';
@@ -87,6 +87,7 @@ export interface KnowledgeSearchHit {
   endOffset: number | null;
   sourceRanges: KnowledgeChunkSourceRanges | null;
   score: number;
+  visual?: { mimeType: string; location: { pageNumber?: number; slideNumber?: number; path?: string } };
 }
 
 export interface KnowledgeSearchResult {
@@ -101,6 +102,14 @@ interface ApiEnvelope<T> {
 }
 
 const apiBase = import.meta.env.VITE_API_BASE_URL ?? '/api';
+
+export function knowledgeVisualUrl(chunkId: string, workspaceId: string) {
+  return `${apiBase}/knowledge-chunks/${encodeURIComponent(chunkId)}/image?workspaceId=${encodeURIComponent(workspaceId)}`;
+}
+
+export function knowledgeDocumentDownloadUrl(id: string, workspaceId: string) {
+  return `${apiBase}/documents/${encodeURIComponent(id)}/file?${new URLSearchParams({ workspaceId })}`;
+}
 
 export async function getKnowledgeWorkspaceId(): Promise<string> {
   const response = await fetch(`${apiBase}/auth/me`, { credentials: 'include' });

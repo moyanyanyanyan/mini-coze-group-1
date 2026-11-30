@@ -1,7 +1,19 @@
 import { extname } from 'node:path';
+import { AttachmentError, type AttachmentSourceType } from '../../attachments/attachment.types';
+import { resolveSourceType, maxBytesFor } from '../../attachments/parsers/file-type';
+import { pdfMaxBytes, imageMaxBytes, officeMaxBytes } from '../../../config/upload-limits';
 export { MAX_PDF_DOCUMENT_BYTES, pdfMaxBytes } from '../../../config/upload-limits';
 
 export const MAX_DOCUMENT_BYTES = 1024 * 1024;
+export type KnowledgeSourceType = 'TEXT' | 'TXT' | 'JSON' | 'IMAGE' | 'MARKDOWN' | AttachmentSourceType;
+
+export function documentMaxBytes(type: KnowledgeSourceType) {
+  if (type === 'PDF') return pdfMaxBytes();
+  if (type === 'IMAGE') return imageMaxBytes();
+  if (type === 'DOCX' || type === 'PPTX') return officeMaxBytes();
+  if (type === 'MARKDOWN' || type === 'HTML') return MAX_DOCUMENT_BYTES;
+  return type === 'TEXT' || type === 'TXT' || type === 'JSON' ? MAX_DOCUMENT_BYTES : maxBytesFor(type);
+}
 
 export class DocumentContentError extends Error {
   constructor(public readonly code: string, message: string) {
@@ -20,7 +32,7 @@ export function decodeUploadFilename(filename: string): string {
   }
 }
 
-export type DocumentSourceType = 'TXT' | 'JSON' | 'PDF' | 'IMAGE' | 'DOCX' | 'PPTX' | 'MARKDOWN' | 'HTML';
+export type DocumentSourceType = Exclude<KnowledgeSourceType, 'TEXT'>;
 
 export type FileDocumentSourceType = DocumentSourceType;
 
@@ -34,7 +46,11 @@ export function sourceTypeFromFilename(filename: string): DocumentSourceType {
   if (extension === '.docx') return 'DOCX';
   if (extension === '.pptx') return 'PPTX';
   if (extension === '.png' || extension === '.jpg' || extension === '.jpeg') return 'IMAGE';
-  throw new DocumentContentError('UNSUPPORTED_FILE', '只支持 .txt、.json、.md、.html、.pdf、.docx、.pptx、.png、.jpg 和 .jpeg 文件');
+  try { return resolveSourceType(filename); }
+  catch (error) {
+    if (error instanceof AttachmentError) throw new DocumentContentError(error.code, error.message);
+    throw error;
+  }
 }
 
 const ZIP_LOCAL_FILE_HEADER = [0x50, 0x4b, 0x03, 0x04];

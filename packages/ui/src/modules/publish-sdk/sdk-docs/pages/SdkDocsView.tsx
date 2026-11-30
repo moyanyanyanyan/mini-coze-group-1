@@ -49,13 +49,12 @@ export function SdkDocsView({ LinkComponent, apiManagementRoute }: SdkDocsViewPr
 
       <div className="api-doc-layout">
         <article className="api-doc-main">
-          <header className="api-doc-hero">
-            <p className="api-doc-eyebrow">Develop / API / Documentation</p>
+          <header className="api-doc-hero page-heading">
             <div className="api-doc-title-row">
-              <h1 id="api-docs-title">API 文档</h1>
+              <h1 className="page-heading-title" id="api-docs-title">API 文档</h1>
               <span>Run + Stream</span>
             </div>
-            <p>
+            <p className="page-heading-description">
               通过妙搭公开 API 调用 API Key 绑定的已发布 Agent。
               TypeScript SDK 支持非流式 Run 和逐事件消费的 Stream。
             </p>

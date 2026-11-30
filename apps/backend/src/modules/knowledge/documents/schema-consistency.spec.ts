@@ -10,6 +10,13 @@ const EXPECTED_SOURCE_TYPES = [
   'DOCX',
   'PPTX',
   'MARKDOWN',
+  'MD',
+  'XLSX',
+  'CSV',
+  'PNG',
+  'JPG',
+  'JPEG',
+  'WEBP',
   'HTML',
 ] as const;
 

@@ -243,6 +243,7 @@ def test_http(definition, monkeypatch):
     async def unavailable(**kwargs):
         raise RuntimeError("provider down")
 
+    monkeypatch.setattr("app.readiness.embed_texts", lambda texts: {"vectors": [[0.1] * 512]})
     # Never reach the real model from tests.
     monkeypatch.setattr(app.state, "workflow_complete", unavailable)
     with TestClient(app) as client:
@@ -639,3 +640,30 @@ def test_knowledge_plugin_example(load_example, query, branch_node):
     assert result["output"]["answer"] == "回答"
     assert tools[0] == "current_time"
     assert ("calculate_percentage" in tools) == (branch_node == "node-llm-answer")
+
+
+@pytest.mark.parametrize("kind", ["llm", "knowledge", "plugin"])
+def test_expired_workflow_guard_keeps_timeout_source(monkeypatch, kind):
+    from app.workflow import execution
+
+    class ExpiredGuard:
+        async def __aenter__(self):
+            raise TimeoutError()
+
+        async def __aexit__(self, *args):
+            return False
+
+        def expired(self):
+            return True
+
+    monkeypatch.setattr(execution.asyncio, "timeout", lambda seconds: ExpiredGuard())
+    node = (
+        knowledge_definition()["nodes"][1] if kind == "knowledge"
+        else plugin_definition()["nodes"][1] if kind == "plugin"
+        else {"id": "llm", "type": "llm", "data": {}}
+    )
+    run = execution.Run({"query": "q"}, RuntimeAdapter(), timeout=60)
+    with pytest.raises(execution.Stop) as caught:
+        asyncio.run(execution.run_node(node, run, {"start": {"query": "q"}}, {}, None, None))
+    assert caught.value.error["code"] == "WORKFLOW_TIMEOUT"
+    assert run.results[0]["error"]["code"] == "WORKFLOW_TIMEOUT"

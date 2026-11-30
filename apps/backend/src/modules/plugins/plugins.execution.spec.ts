@@ -44,7 +44,7 @@ describe('新增插件服务入口', () => {
       ['plugin_calculator', 'plugin_web_reader'],
       'test',
     );
-    expect(listed.data).toHaveLength(9);
+    expect(listed.data).toHaveLength(10);
   });
   it('经过鉴权、参数校验执行折扣计算', async () => {
     const body = request('calculate_percentage', {

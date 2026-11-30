@@ -1,7 +1,7 @@
 .ui-collapse {
   border: 1px solid var(--line);
   border-radius: 12px;
-  background: #fff;
+  background: var(--surface-raised);
 }
 
 .ui-collapse-head {

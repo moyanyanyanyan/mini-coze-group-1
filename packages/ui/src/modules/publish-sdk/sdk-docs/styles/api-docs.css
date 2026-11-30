@@ -1,11 +1,10 @@
 .api-docs-page {
-  padding: clamp(40px, 5vw, 68px) clamp(22px, 4vw, 56px) 96px;
+  padding: var(--page-heading-space) var(--page-gutter) 96px;
   color: var(--ink-800);
-  background: radial-gradient(circle at 82% 3%,rgba(95,201,195,.06),transparent 24rem);
 }
 
 .api-doc-layout {
-  width: min(1020px, 100%);
+  width: min(var(--page-max), 100%);
   display: grid;
   grid-template-columns: minmax(0, 1fr) 170px;
   align-items: start;

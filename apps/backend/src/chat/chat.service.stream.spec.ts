@@ -42,6 +42,7 @@ function createHarness() {
       },
     }),
     message: { findMany: jest.fn().mockResolvedValue([]), update },
+    messageAttachment: { findMany: attachmentFindMany },
     user: { findUnique: jest.fn().mockResolvedValue({ globalPrompt: null }) },
   } as unknown as PrismaService;
   const conversations = {
@@ -50,7 +51,7 @@ function createHarness() {
       agentId: 'agent-1',
     }),
   } as unknown as ConversationsService;
-  const runtime = {
+  const runtime = { assertReady: jest.fn().mockResolvedValue(undefined),
     stream: jest.fn(),
   };
   const agents = {
@@ -469,4 +470,17 @@ describe('ChatService stream persistence', () => {
     });
     expect(harness.create).not.toHaveBeenCalled();
   });
+});
+
+
+it('空完成事件转为失败，不能保存成功', async () => {
+  const h = createHarness();
+  h.runtime.stream.mockImplementation(async function* (request: RuntimeRequestBody) {
+    yield event(request, 1, 'run.started', { assistantMessageId: request.assistantMessageId });
+    yield event(request, 2, 'run.completed', { runId: request.runId, conversationId: request.conversationId,
+      assistantMessageId: request.assistantMessageId, content: '', status: 'completed', citations: [], toolResults: [], finishReason: 'stop' });
+  });
+  const events = await collect(h.service);
+  expect(events.at(-1)).toMatchObject({ type: 'run.failed', data: { code: 'MODEL_EMPTY_RESPONSE' } });
+  expect(h.update).toHaveBeenCalledWith({ where: { id: 'assistant-message' }, data: { content: '', status: 'failed' } });
 });

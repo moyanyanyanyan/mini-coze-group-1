@@ -88,6 +88,7 @@ export class HttpExceptionFilter implements ExceptionFilter {
     const explicitCode = isErrorCode(rawCode) ? rawCode : attachmentFallback;
     response.status(status).json({
       code: explicitCode ?? status,
+      ...(rawCode === 'SERVICE_NOT_READY' ? { errorCode: rawCode } : {}),
       message: Array.isArray(message) ? message.join('; ') : message,
       data: null,
       ...(explicitCode ? { statusCode: status } : {}),

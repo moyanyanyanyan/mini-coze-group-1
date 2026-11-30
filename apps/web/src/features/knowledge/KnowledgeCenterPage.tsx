@@ -11,7 +11,7 @@ export function KnowledgeCenterPage() {
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
   const [saving, setSaving] = useState(false);
-  const [creatingBase, setCreatingBase] = useState(false);
+  const [creatingBase, setCreatingBase] = useState(() => new URLSearchParams(window.location.search).get('action') === 'new');
   const [editingId, setEditingId] = useState<string | null>(null);
   const editingItem = items.find((item) => item.id === editingId) ?? null;
   const routeLocation = useRouteLocation();

@@ -10,13 +10,15 @@ import {
   renameConversation,
   streamMessage,
   uploadAttachment,
-  type ChatCitation,
   type PendingAttachment,
 } from './api/chat-api';
 import { estimateConversationTokens, getContextTokenLimit } from './context-usage';
 import { AppLink } from '../../shared/routing/AppLink';
 import { useConfirm } from '@minicoze/ui/hooks';
 import { AgentChatView, useChatViewport } from '@minicoze/ui/agent-chat';
+import { useConversationMemory } from './use-conversation-memory';
+
+import { useChatReadiness } from './use-chat-readiness';
 
 const SUGGESTED_PROMPTS = [
   '介绍一下你能帮我做什么',
@@ -24,7 +26,7 @@ const SUGGESTED_PROMPTS = [
   '帮我规划下一步任务',
 ];
 
-const CONTEXT_HISTORY_ROUND_LIMIT = 10;
+const CONTEXT_HISTORY_ROUND_LIMIT = 100;
 /** 与后端 SendMessageDto 的 ArrayMaxSize(5) 保持一致 */
 const MAX_ATTACHMENTS = 5;
 
@@ -51,14 +53,15 @@ function rememberChatLocation(agentId: string | null, conversationId: string | n
 }
 
 export function AgentChatPage() {
+  const readiness = useChatReadiness();
   const { confirm, confirmation } = useConfirm();
   const [conversationId, setConversationId] = useState<string | null>(null);
   const [conversations, setConversations] = useState<ConversationSummary[]>([]);
   const [agents, setAgents] = useState<Agent[]>([]);
   const [selectedAgentId, setSelectedAgentId] = useState('');
   const [messages, setMessages] = useState<ChatMessage[]>([]);
-  const [tokenUsage, setTokenUsage] = useState<{ conversationId: string | null; usedTokens: number; source: 'actual' | 'estimated' } | null>(null);
-  const [citationsByMessage, setCitationsByMessage] = useState<Record<string, ChatCitation[]>>({});
+  const [tokenUsage, setTokenUsage] = useState<{ conversationId: string | null; usedTokens: number; source: 'actual' | 'estimated'; limit?: number } | null>(null);
+  const [retrievalStatus, setRetrievalStatus] = useState<string | null>(null);
   /** 非空 = 这一轮还在生成。同时也用作「禁止再发」的闸门 */
   const [streamingId, setStreamingId] = useState<string | null>(null);
   const [generationPhase, setGenerationPhase] = useState<'connecting' | 'thinking' | 'generating' | null>(null);
@@ -78,6 +81,7 @@ export function AgentChatPage() {
   const { following, setAwayFromBottom, jumpToLatest, closeConversationDrawer } = viewport;
   const requestId = useRef(0);
   const [switching, setSwitching] = useState(false);
+  const memory = useConversationMemory(conversationId, switching || streamingId !== null);
 
   /** 切换会话后自增，用于丢弃旧会话的在途上传结果 */
   const uploadEpoch = useRef(0);
@@ -135,7 +139,7 @@ export function AgentChatPage() {
       setConversationId(conversation?.id ?? null);
       setMessages(history);
       const agent = allAgents.find((item) => item.id === agentId);
-      setTokenUsage({ conversationId: conversation?.id ?? null, usedTokens: estimateConversationTokens(history, agent?.systemPrompt, Math.min(agent?.contextLimit ?? 10, 10)), source: 'estimated' });
+      setTokenUsage({ conversationId: conversation?.id ?? null, usedTokens: estimateConversationTokens(history, agent?.systemPrompt, Math.min(agent?.contextLimit ?? 10, 100)), source: 'estimated' });
     } catch (caught) {
       if (request === requestId.current) setBootError(caught instanceof ApiError ? caught.message : '会话加载失败，请稍后再试');
     } finally {
@@ -165,8 +169,8 @@ export function AgentChatPage() {
         : [conversation, ...existing]);
       setMessages(history);
       const agent = agents.find((item) => item.id === agentId);
-      setTokenUsage({ conversationId: conversation.id, usedTokens: estimateConversationTokens(history, agent?.systemPrompt, Math.min(agent?.contextLimit ?? 10, 10)), source: 'estimated' });
-      setCitationsByMessage({});
+      setTokenUsage({ conversationId: conversation.id, usedTokens: estimateConversationTokens(history, agent?.systemPrompt, Math.min(agent?.contextLimit ?? 10, 100)), source: 'estimated' });
+      setRetrievalStatus(null);
       rememberChatLocation(agentId, conversation.id);
       jumpToLatest();
     } catch (caught) {
@@ -196,8 +200,8 @@ export function AgentChatPage() {
       setMessages(history);
       rememberChatLocation(conversation.agentId, conversation.id);
       const agent = agents.find((item) => item.id === conversation.agentId);
-      setTokenUsage({ conversationId: conversation.id, usedTokens: estimateConversationTokens(history, agent?.systemPrompt, Math.min(agent?.contextLimit ?? 10, 10)), source: 'estimated' });
-      setCitationsByMessage({});
+      setTokenUsage({ conversationId: conversation.id, usedTokens: estimateConversationTokens(history, agent?.systemPrompt, Math.min(agent?.contextLimit ?? 10, 100)), source: 'estimated' });
+      setRetrievalStatus(null);
     } catch (caught) {
       if (request === requestId.current) setBootError(caught instanceof Error ? caught.message : '会话加载失败');
     } finally {
@@ -205,24 +209,26 @@ export function AgentChatPage() {
     }
   };
 
-  const handleNewConversation = async () => {
-    if (!selectedAgent || selectedAgent.status === 'ARCHIVED' || sendingRef.current || uploadingRef.current || streamingId || switching) return;
+  const handleNewConversation = async (agentId: string) => {
+    const agent = agents.find((item) => item.id === agentId);
+    if (!agent || agent.status === 'ARCHIVED' || sendingRef.current || uploadingRef.current || streamingId || switching) return;
     const request = ++requestId.current;
     setBootError('');
     setSendError('');
     clearPendingAttachments();
     setSwitching(true);
     try {
-      const conversation = await createConversation(selectedAgent.id);
+      const conversation = await createConversation(agent.id);
       if (request !== requestId.current) return;
       setConversations((items) => [conversation, ...items]);
       setConversationId(conversation.id);
+      setSelectedAgentId(agent.id);
       setMessages([]);
       setTokenUsage({ conversationId: conversation.id, usedTokens: 0, source: 'estimated' });
       rememberChatLocation(conversation.agentId, conversation.id);
       jumpToLatest();
       closeConversationDrawer();
-      setCitationsByMessage({});
+      setRetrievalStatus(null);
     } catch (caught) {
       if (request === requestId.current) setBootError(caught instanceof Error ? caught.message : '新建会话失败');
     } finally {
@@ -253,7 +259,7 @@ export function AgentChatPage() {
           setSelectedAgentId(agentId);
           setMessages([]);
           setTokenUsage({ conversationId: null, usedTokens: 0, source: 'estimated' });
-          setCitationsByMessage({});
+          setRetrievalStatus(null);
           rememberChatLocation(agentId, null);
         }
       }
@@ -349,18 +355,18 @@ export function AgentChatPage() {
   };
 
   const handleSend = async (content: string) => {
-    if (streamingId || sendingRef.current || switching || !selectedAgent || selectedAgent.status === 'ARCHIVED') {
-      return;
+    if (streamingId || sendingRef.current || switching || !selectedAgent || selectedAgent.status === 'ARCHIVED' || readiness.status !== 'ready') {
+      return false;
     }
     if (!content.trim() && pendingAttachments.length === 0) return;
     if (attaching || uploadingRef.current) {
       setSendError('附件还在解析中，请稍候再发送');
-      return;
+      return false;
     }
     const blocked = pendingAttachments.find((attachment) => attachment.status !== 'READY');
     if (blocked) {
       setSendError('请先移除解析失败的附件');
-      return;
+      return false;
     }
 
     // 本轮要绑定的附件；发送失败（HTTP 层）时恢复，便于重试
@@ -433,6 +439,8 @@ export function AgentChatPage() {
       }
     };
 
+    let started = false;
+    let rejectedBeforeStart = false;
     const flushDelta = () => {
       frameRef.current = null;
       const text = deltaBuffer.current;
@@ -466,6 +474,7 @@ export function AgentChatPage() {
           onConnected: () => advancePhase('thinking'),
           onStarted: (assistantMessageId) => {
             if (controller.signal.aborted || !assistantMessageId) return;
+            started = true;
             advancePhase('thinking');
             targetIdRef.current = assistantMessageId;
             setStreamingId(assistantMessageId);
@@ -484,15 +493,17 @@ export function AgentChatPage() {
             }
             frameRef.current = requestAnimationFrame(flushDelta);
           },
-          onKnowledge: (_status, citations) => {
-            if (controller.signal.aborted) return;
-            const id = targetIdRef.current;
-            if (!id) {
-              return;
-            }
-            setCitationsByMessage((prev) => ({ ...prev, [id]: citations }));
+          onContext: (usage) => {
+            if (!controller.signal.aborted) setTokenUsage({ conversationId: convId, usedTokens: usage.usedTokens,
+              limit: Math.max(1, usage.maxTokens - usage.reservedOutputTokens), source: usage.source });
           },
-          onCompleted: (finalContent, usage) => {
+          onRetrievalStarted: () => {
+            if (!controller.signal.aborted) setRetrievalStatus('正在检索知识库…');
+          },
+          onKnowledge: () => {
+            if (!controller.signal.aborted) setRetrievalStatus(null);
+          },
+          onCompleted: (finalContent) => {
             if (controller.signal.aborted) return;
             terminalStatus = 'completed';
             // 后端给的全量优先，避免网络抖动丢过某个 delta
@@ -517,16 +528,24 @@ export function AgentChatPage() {
               content: finalContent,
               status: 'completed',
             };
-            setTokenUsage({
+            setTokenUsage(prev => prev?.conversationId === convId && prev.limit ? prev : {
               conversationId: convId,
-              usedTokens: usage?.totalTokens ?? estimateConversationTokens([...messages, pendingUser, completed], selectedAgent?.systemPrompt, contextTurns),
-              source: usage ? 'actual' : 'estimated',
+              usedTokens: estimateConversationTokens([...messages, pendingUser, completed], selectedAgent?.systemPrompt, contextTurns),
+              source: 'estimated',
             });
             setGenerationPhase(null);
             setStreamingId(null);
           },
-          onFailed: (_code, message) => {
+          onFailed: (code, message) => {
             if (controller.signal.aborted) return;
+            if ((code === 'SERVICE_NOT_READY' || code === 'CONTEXT_COMPRESSION_FAILED') && !started) {
+              rejectedBeforeStart = true;
+              setPendingAttachments(sendingAttachments);
+              setMessages(prev => prev.filter(m => m.id !== assistantKey && m.id !== userKey));
+              if (code === 'SERVICE_NOT_READY') readiness.refresh();
+              else setSendError(message);
+              return;
+            }
             terminalStatus = 'failed';
             if (frameRef.current !== null) {
               cancelAnimationFrame(frameRef.current);
@@ -549,6 +568,13 @@ export function AgentChatPage() {
         attachmentIds.length > 0 ? { attachmentIds } : undefined,
       );
     } catch (caught) {
+      if (caught instanceof ApiError && caught.code === 'SERVICE_NOT_READY' && !started) {
+        rejectedBeforeStart = true;
+        setPendingAttachments(sendingAttachments);
+        setMessages(prev => prev.filter(m => m.id !== assistantKey && m.id !== userKey));
+        readiness.refresh();
+        return false;
+      }
       // 主动停止是正常路径，不弹错误
       if (controller.signal.aborted || (caught instanceof DOMException && caught.name === 'AbortError')) {
         terminalStatus = 'cancelled';
@@ -556,8 +582,10 @@ export function AgentChatPage() {
         terminalStatus = 'failed';
         setSendError(caught instanceof ApiError ? caught.message : `发送失败，请稍后再试。${retryHint}`);
         // 只有请求在 SSE 建立前就被拒（400/413…）时附件仍未绑定，才值得恢复
-        if (caught instanceof ApiError) {
+        if (caught instanceof ApiError && !started) {
           setPendingAttachments(sendingAttachments);
+          setMessages(prev => prev.filter(m => m.id !== assistantKey && m.id !== userKey));
+          return false;
         }
       }
     } finally {
@@ -579,8 +607,9 @@ export function AgentChatPage() {
           return { ...item, content: nextContent, status: nextStatus };
         }),
       );
-      if (!terminalStatus) setSendError(`连接中断，请重试发送。${retryHint}`);
+      if (!terminalStatus && !rejectedBeforeStart) setSendError(`连接中断，请重试发送。${retryHint}`);
       abortRef.current = null;
+      setRetrievalStatus(null);
       targetIdRef.current = null;
       setStreamingId(null);
       setGenerationPhase(null);
@@ -589,6 +618,7 @@ export function AgentChatPage() {
       // 第一轮结束后标题会变，顺手刷新左侧列表
       void listConversations().then(setConversations).catch(() => undefined);
     }
+    return !rejectedBeforeStart;
   };
 
   const handleStop = () => {
@@ -606,17 +636,12 @@ export function AgentChatPage() {
     setGenerationPhase(null);
   };
 
-  const completedTurns = messages.reduce((count, message, index) => count + (
-    message.role === 'user' && messages[index + 1]?.role === 'assistant'
-      && messages[index + 1].status === 'completed' ? 1 : 0
-  ), 0);
-  const contextMax = Math.min(selectedAgent?.contextLimit ?? CONTEXT_HISTORY_ROUND_LIMIT, CONTEXT_HISTORY_ROUND_LIMIT);
-  const contextRemaining = Math.max(0, contextMax - completedTurns);
+  const liveUsage = tokenUsage?.conversationId === conversationId && tokenUsage.limit ? tokenUsage : null;
   const contextUsage = {
-    usedTokens: tokenUsage?.conversationId === conversationId ? tokenUsage.usedTokens : null,
-    maxTokens: getContextTokenLimit(selectedAgent),
-    source: tokenUsage?.source ?? 'estimated',
-  } as const;
+    usedTokens: liveUsage?.usedTokens ?? memory.memory?.estimatedInputTokens ?? (tokenUsage?.conversationId === conversationId ? tokenUsage.usedTokens : null),
+    maxTokens: liveUsage?.limit ?? (memory.memory ? Math.max(1, memory.memory.tokenLimit - memory.memory.reservedOutputTokens) : getContextTokenLimit(selectedAgent)),
+    source: liveUsage?.source ?? 'estimated' as const,
+  };
 
   return (
     <AgentChatView
@@ -625,13 +650,13 @@ export function AgentChatPage() {
       agents={agents}
       selectedAgentId={selectedAgentId}
       messages={messages}
-      citationsByMessage={citationsByMessage}
+      retrievalStatus={retrievalStatus}
       streamingId={streamingId}
       generationPhase={generationPhase}
-      contextRemaining={contextRemaining}
-      contextMax={contextMax}
       contextUsage={contextUsage}
       sendError={sendError}
+      readiness={readiness.status}
+      onReadinessRetry={readiness.refresh}
       needsAgent={needsAgent}
       bootError={bootError}
       switching={switching || preparingMessage}

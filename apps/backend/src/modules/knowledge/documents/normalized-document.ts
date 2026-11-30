@@ -1,6 +1,6 @@
 import { DocumentContentError } from './document-content';
 
-export type DocumentFormat = 'TEXT' | 'TXT' | 'JSON' | 'MARKDOWN' | 'HTML' | 'PDF' | 'IMAGE' | 'DOCX' | 'PPTX';
+export type DocumentFormat = 'TEXT' | 'TXT' | 'JSON' | 'MARKDOWN' | 'HTML' | 'PDF' | 'IMAGE' | 'DOCX' | 'PPTX' | 'XLSX' | 'CSV' | 'PNG' | 'JPG' | 'JPEG' | 'WEBP';
 
 export type NormalizedSegmentKind =
   | 'heading'

@@ -9,6 +9,7 @@ from pydantic import ValidationError
 
 from app.config import Settings, get_settings
 from app.runtime.errors import ModelError
+from app.runtime.token_budget import context_tokens
 from app.runtime.schemas import (
     ChatMessage,
     ModelConnection,
@@ -50,11 +51,13 @@ def validate_model(value: ModelInput, settings: Settings, connection: ModelConne
         raise ModelError("MODEL_NOT_CONFIGURED", "模型服务未配置", 503)
 
 
-def check_budget(messages: list[ChatMessage], max_tokens: int, settings: Settings) -> None:
-    # 以 UTF-8 字节数保守估计输入上界；不是供应商的精确 token 计数。
-    upper_bound = sum(len(m.content.encode("utf-8")) + 16 for m in messages) + 32
-    if upper_bound + max_tokens > settings.context_token_limit:
-        raise ModelError("INVALID_REQUEST", "上下文超出本服务预算，请缩短输入", 400)
+def estimate_input(messages: list[ChatMessage], model: str = "") -> int:
+    return context_tokens([m.model_dump() for m in messages], model=model)
+
+
+def check_budget(messages: list[ChatMessage], max_tokens: int, settings: Settings, model: str = "") -> None:
+    if estimate_input(messages, model) + max_tokens > settings.context_token_limit:
+        raise ModelError("INVALID_REQUEST", "上下文需要整理后再发送（预算不足）", 400)
 
 
 @asynccontextmanager
@@ -94,7 +97,7 @@ def check_finish(reason: str) -> None:
     if reason == "content_filter":
         raise ModelError("MODEL_OUTPUT_REJECTED", "模型拒绝了本次输出", 502)
     if reason not in ("stop", "length"):
-        raise ModelError("MODEL_UNAVAILABLE", "模型未正常完成；本周不支持自动工具调用", 502)
+        raise ModelError("MODEL_UNAVAILABLE", "模型未正常完成；当前请求未授权工具调用", 502)
 
 
 def payload(value: ModelInput, stream: bool, settings: Settings, provider: str | None = None) -> dict:
@@ -107,18 +110,20 @@ def payload(value: ModelInput, stream: bool, settings: Settings, provider: str |
         body["enable_thinking"] = False
     elif active_provider == "deepseek":
         body["thinking"] = {"type": "disabled"}
-    if stream and active_provider == "deepseek":
+    if stream:
         body["stream_options"] = {"include_usage": True}
     return body
 
 
 async def stream_model(value: ModelInput, *, settings: Settings, client: httpx.AsyncClient | None = None,
                        tools: list[ToolDefinition] | None = None, messages: list[dict] | None = None,
-                       connection: ModelConnection | None = None) -> AsyncIterator[str | ModelResult | ToolCallBatch]:
+                       connection: ModelConnection | None = None, tool_choice=None) -> AsyncIterator[str | ModelResult | ToolCallBatch]:
     validate_model(value, settings, connection)
-    check_budget(value.messages, value.max_tokens, settings)
+    if context_tokens(messages if messages is not None else [m.model_dump() for m in value.messages], tools or (), value.model) + value.max_tokens > settings.context_token_limit:
+        raise ModelError("INVALID_REQUEST", "上下文需要整理后再发送（预算不足）", 400)
     base_url, api_key, provider = resolve_endpoint(settings, connection)
     content: list[str] = []
+    reasoning_chars = 0
     reason = None
     usage = None
     done = False
@@ -128,7 +133,7 @@ async def stream_model(value: ModelInput, *, settings: Settings, client: httpx.A
         body["tools"] = [{"type": "function", "function": {
             "name": tool.name, "description": tool.description, "parameters": tool.parameters,
         }} for tool in tools]
-        body["tool_choice"] = "auto"
+        body["tool_choice"] = tool_choice or "auto"
     if messages is not None:
         body["messages"] = messages
     try:
@@ -205,6 +210,8 @@ async def stream_model(value: ModelInput, *, settings: Settings, client: httpx.A
                                 if len(call["arguments"]) > 16000 or len(call["name"]) > 200:
                                     raise ValueError("tool call too large")
                         text = delta.get("content")
+                        if isinstance(delta.get("reasoning_content"), str):
+                            reasoning_chars += len(delta["reasoning_content"])
                         if text is not None and not isinstance(text, str):
                             raise ValueError("invalid content")
                         if text:
@@ -223,6 +230,9 @@ async def stream_model(value: ModelInput, *, settings: Settings, client: httpx.A
         else:
             if calls:
                 raise ValueError("tool calls without tool finish")
+            if not "".join(content).strip():
+                message = "模型只返回了推理信息，没有回答正文" if reasoning_chars else "模型未返回有效正文"
+                raise ModelError("MODEL_EMPTY_RESPONSE", message, 502, True, usage=usage)
             yield ModelResult(content="".join(content), finishReason=reason, usage=usage)
     except (TimeoutError, httpx.TimeoutException) as exc:
         raise ModelError("MODEL_TIMEOUT", "模型生成超时", 504, True) from exc
@@ -258,7 +268,10 @@ async def call_model(*, model: str, messages: list[dict[str, str]], temperature:
                 check_finish(choice["finish_reason"])
                 if choice["message"].get("tool_calls"):
                     raise ModelError("TOOL_NOT_SUPPORTED", "工作流单次调用不执行工具", 502)
-                return ModelResult(content=choice["message"]["content"], finishReason=choice["finish_reason"], usage=usage_from(data))
+                text = choice["message"].get("content")
+                if not isinstance(text, str) or not text.strip():
+                    raise ModelError("MODEL_EMPTY_RESPONSE", "模型未返回有效正文", 502, True, usage=usage_from(data))
+                return ModelResult(content=text, finishReason=choice["finish_reason"], usage=usage_from(data))
     except (TimeoutError, httpx.TimeoutException) as exc:
         raise ModelError("MODEL_TIMEOUT", "模型生成超时", 504, True) from exc
     except httpx.HTTPError as exc:

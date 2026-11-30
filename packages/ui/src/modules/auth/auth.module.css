@@ -203,7 +203,7 @@
   display: grid;
   place-items: center;
   padding: 40px 24px;
-  background: var(--surface);
+  background: var(--page-background);
 }
 
 .card {

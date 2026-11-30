@@ -308,13 +308,13 @@ export function ProfilePage() {
 
           <div className="profile-scroll">
             <div
-              className={`profile-content${activeSection === 'profile' ? ' is-identity' : ''}${activeSection === 'security' ? ' is-narrow' : ''}`}
+              className={`profile-content page-heading${activeSection === 'profile' ? ' is-identity' : ''}${activeSection === 'security' ? ' is-narrow' : ''}`}
             >
               {activeSection !== 'profile' ? (
-                <h1 className="profile-title" id="profile-page-title">{SECTION_TITLES[activeSection]}</h1>
+                <h1 className="profile-title page-heading-title" id="profile-page-title">{SECTION_TITLES[activeSection]}</h1>
               ) : null}
               {activeSection === 'security' ? (
-                <p className="profile-subtitle">管理您的登录凭证与第三方账号绑定</p>
+                <p className="profile-subtitle page-heading-description">管理您的登录凭证与第三方账号绑定</p>
               ) : null}
 
               {loading ? (
@@ -468,9 +468,16 @@ function ProfileIdentity({
   };
 
   const submitBio = async () => {
+    if (savingBio || bio.trim() === (user.bio ?? '').trim()) return;
     if (await onSaveBio(bio)) {
       setEditingBio(false);
     }
+  };
+
+  const cancelBio = () => {
+    if (savingBio) return;
+    onBioChange(user.bio ?? '');
+    setEditingBio(false);
   };
 
   const joinedAt = user.createdAt?.slice(0, 7) || '—';
@@ -556,29 +563,42 @@ function ProfileIdentity({
 
       {editingBio ? (
         <div className="identity-bio-edit">
+          <div className="identity-bio-field">
           <input
             className="profile-input"
+            aria-label="个人简介"
+            aria-describedby="profile-bio-count"
             value={bio}
             maxLength={BIO_MAX_LENGTH}
             placeholder="用一句话介绍自己"
             autoFocus
+            disabled={savingBio}
             onChange={(event) => onBioChange(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.nativeEvent.isComposing) return;
+              if (event.key === 'Enter') { event.preventDefault(); void submitBio(); }
+              if (event.key === 'Escape') { event.preventDefault(); cancelBio(); }
+            }}
           />
-          <div className="identity-name-actions">
-            <button type="button" className="profile-btn is-primary" onClick={() => void submitBio()} disabled={savingBio}>
-              {savingBio ? '保存中…' : '保存'}
+          <div className="identity-bio-actions" role="group" aria-label="简介编辑操作">
+            <button type="button" className="identity-icon-btn identity-bio-save"
+              aria-label={savingBio ? '正在保存简介' : '保存简介'} title="保存简介（Enter）"
+              onClick={() => void submitBio()} disabled={savingBio || bio.trim() === (user.bio ?? '').trim()}>
+              <Icon name="check" />
             </button>
             <button
               type="button"
-              className="profile-btn is-secondary"
-              onClick={() => setEditingBio(false)}
+              className="identity-icon-btn"
+              aria-label="取消编辑简介" title="取消（Esc）"
+              onClick={cancelBio}
               disabled={savingBio}
             >
-              取消
+              <Icon name="close" />
             </button>
           </div>
-          <span className="identity-bio-count">
-            {bio.trim().length} / {BIO_MAX_LENGTH}
+          </div>
+          <span className="identity-bio-count" id="profile-bio-count">
+            {bio.length} / {BIO_MAX_LENGTH}
           </span>
         </div>
       ) : (
@@ -602,6 +622,7 @@ function ProfileIdentity({
       ) : null}
 
       <div className="identity-id">
+        <span className="identity-id-label">用户ID</span>
         <span className="identity-id-value">{user.id}</span>
         <button
           type="button"

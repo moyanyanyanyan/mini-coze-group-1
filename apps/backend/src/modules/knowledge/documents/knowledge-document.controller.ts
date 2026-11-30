@@ -1,15 +1,31 @@
-import { BadRequestException, Body, Controller, Delete, Get, HttpCode, Param, Post, Query, Req, UploadedFile, UseGuards, UseInterceptors } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Delete, Get, HttpCode, Param, Post, Query, Req, StreamableFile, UploadedFile, UseGuards, UseInterceptors } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import type { Request } from 'express';
 import { CreateTextDocumentDto } from '../dto/create-text-document.dto';
 import { resolveKnowledgeWorkspace } from '../knowledge-local-access';
 import { KnowledgeWorkspaceGuard } from '../knowledge-workspace.guard';
 import { KnowledgeDocumentService } from './knowledge-document.service';
+import { isImageType, mimeTypeFor, resolveSourceType } from '../../attachments/parsers/file-type';
+import type { AttachmentSourceType } from '../../attachments/attachment.types';
 
 @Controller()
 @UseGuards(KnowledgeWorkspaceGuard)
 export class KnowledgeDocumentController {
   constructor(private readonly documents: KnowledgeDocumentService) {}
+
+  @Get('knowledge-chunks/:id/image')
+  async visual(@Req() request: Request, @Param('id') id: string, @Query('workspaceId') workspaceId: string) {
+    const image = await this.documents.visual(id, resolveKnowledgeWorkspace(request, workspaceId));
+    return new StreamableFile(image.bytes, { type: image.mimeType, disposition: 'inline', length: image.bytes.length });
+  }
+
+  @Get('documents/:id/file')
+  async original(@Req() request: Request, @Param('id') id: string, @Query('workspaceId') workspaceId: string, @Query('inline') inline?: string) {
+    const file = await this.documents.original(id, resolveKnowledgeWorkspace(request, workspaceId));
+    const previewType = file.sourceType === 'IMAGE' ? resolveSourceType(file.filename) : file.sourceType;
+    const canPreview = inline === '1' && (previewType === 'PDF' || isImageType(previewType as AttachmentSourceType));
+    return new StreamableFile(file.bytes, { type: canPreview ? mimeTypeFor(previewType as AttachmentSourceType) : 'application/octet-stream', disposition: `${canPreview ? 'inline' : 'attachment'}; filename*=UTF-8''${encodeURIComponent(file.filename).replace(/'/g, '%27')}`, length: file.bytes.length });
+  }
 
   @Get('knowledge-bases/:id/documents')
   async list(@Req() request: Request, @Param('id') id: string, @Query('workspaceId') workspaceId: string) {

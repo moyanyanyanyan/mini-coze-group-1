@@ -1,0 +1,23 @@
+{
+  "version": "1.0",
+  "nodes": [
+    {"id":"node-start-1","type":"start","position":{"x":80,"y":200},"data":{"inputs":[{"name":"query","type":"string","required":true},{"name":"amount","type":"number","required":true}]}},
+    {"id":"node-plugin-time","type":"plugin","position":{"x":320,"y":200},"data":{"pluginId":"plugin_time","toolName":"current_time","inputs":{"timezone":{"mode":"literal","value":"Asia/Shanghai"}}}},
+    {"id":"node-knowledge-1","type":"knowledge","position":{"x":560,"y":200},"data":{"knowledgeBaseIds":["replace-with-your-knowledge-base-id"],"queryMode":"reference","query":"node-start-1.query","topK":3,"minScore":0.3}},
+    {"id":"node-cond-1","type":"condition","position":{"x":800,"y":200},"data":{"branches":[{"id":"hit","logic":"and","conditions":[{"left":"node-knowledge-1.hasHit","op":"eq","right":{"type":"literal","value":true}}]}]}},
+    {"id":"node-plugin-discount","type":"plugin","position":{"x":1040,"y":80},"data":{"pluginId":"plugin_calculator","toolName":"calculate_percentage","inputs":{"value":{"mode":"reference","value":"node-start-1.amount"},"percentage":{"mode":"literal","value":85}}}},
+    {"id":"node-llm-answer","type":"llm","position":{"x":1280,"y":80},"data":{"model":"deepseek-flash","systemPrompt":"你是会员客服。根据知识库资料回答问题，优惠金额以计算工具的结果为准。","userPromptTemplate":"用户问题：{{node-start-1.query}}\n当前时间：{{node-plugin-time.text}}\n会员资料：{{node-knowledge-1.context}}\n原价：{{node-start-1.amount}}\n85 折金额：{{node-plugin-discount.text}}"}},
+    {"id":"node-llm-fallback","type":"llm","position":{"x":1280,"y":320},"data":{"model":"deepseek-flash","systemPrompt":"你是会员客服。知识库未命中相关资料时，明确告知暂时无法确认优惠规则，不编造折扣。","userPromptTemplate":"用户问题：{{node-start-1.query}}\n当前时间：{{node-plugin-time.text}}"}},
+    {"id":"node-end-1","type":"end","position":{"x":1520,"y":200},"data":{"outputs":[{"name":"answer","type":"string","valueFrom":["node-llm-answer.text","node-llm-fallback.text"]}]}}
+  ],
+  "edges": [
+    {"id":"edge-1","source":"node-start-1","target":"node-plugin-time"},
+    {"id":"edge-2","source":"node-plugin-time","target":"node-knowledge-1"},
+    {"id":"edge-3","source":"node-knowledge-1","target":"node-cond-1"},
+    {"id":"edge-4","source":"node-cond-1","target":"node-plugin-discount","sourceHandle":"hit"},
+    {"id":"edge-5","source":"node-cond-1","target":"node-llm-fallback","sourceHandle":"else"},
+    {"id":"edge-6","source":"node-plugin-discount","target":"node-llm-answer"},
+    {"id":"edge-7","source":"node-llm-answer","target":"node-end-1"},
+    {"id":"edge-8","source":"node-llm-fallback","target":"node-end-1"}
+  ]
+}

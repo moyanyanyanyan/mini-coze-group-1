@@ -50,12 +50,31 @@ async function parsePptx(bytes: Uint8Array): Promise<string> {
 
 async function parseXlsx(bytes: Uint8Array): Promise<string> {
   const workbook = new ExcelJS.Workbook();
+  type XlsxInput = Parameters<typeof workbook.xlsx.load>[0];
   try {
     // exceljs 自带的 Buffer 类型与当前 @types/node 的泛型 Buffer 不兼容，这里收窄到它的入参类型
-    type XlsxInput = Parameters<typeof workbook.xlsx.load>[0];
     await workbook.xlsx.load(Buffer.from(bytes) as unknown as XlsxInput);
   } catch {
-    throw new AttachmentError('CORRUPT_FILE', 'Excel 文件无法解析');
+    try {
+      // 部分生成器为 SpreadsheetML 元素添加前缀，ExcelJS 只识别默认命名空间。
+      const zip = await JSZip.loadAsync(bytes);
+      let changed = false;
+      for (const entry of Object.values(zip.files)) {
+        if (entry.dir || !entry.name.startsWith('xl/') || !entry.name.endsWith('.xml')) continue;
+        let xml = await entry.async('string');
+        const namespace = /xmlns:([A-Za-z_][\w.-]*)=(['"])http:\/\/schemas\.openxmlformats\.org\/spreadsheetml\/2006\/main\2/.exec(xml);
+        if (!namespace || /\sxmlns=/.test(xml)) continue;
+        const prefix = namespace[1].replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        xml = xml.replace(namespace[0], `${namespace[0]} xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"`)
+          .replace(new RegExp(`(<\\/?)${prefix}:`, 'g'), '$1');
+        zip.file(entry.name, xml);
+        changed = true;
+      }
+      if (!changed) throw new Error('没有可兼容处理的命名空间');
+      await workbook.xlsx.load(await zip.generateAsync({ type: 'nodebuffer' }) as unknown as XlsxInput);
+    } catch {
+      throw new AttachmentError('CORRUPT_FILE', 'Excel 文件无法解析');
+    }
   }
   const sheets: string[] = [];
   workbook.eachSheet((sheet) => {

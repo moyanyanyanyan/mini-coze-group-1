@@ -26,7 +26,7 @@ class ChatMessage(DTO):
 
 class ModelInput(DTO):
     model: str = Field(min_length=1, max_length=100)
-    messages: list[ChatMessage] = Field(min_length=1, max_length=100)
+    messages: list[ChatMessage] = Field(min_length=1, max_length=205)
     temperature: float = Field(default=0.7, ge=0, le=2, allow_inf_nan=False)
     max_tokens: int = Field(default=1024, ge=1, le=8192)
 
@@ -43,6 +43,11 @@ class ModelResult(DTO):
     usage: Usage | None = None
 
 
+class KnowledgeBaseInfo(DTO):
+    id: Identifier
+    name: str
+
+
 class AgentConfig(DTO):
     id: Identifier
     revision: int = Field(ge=0)
@@ -53,6 +58,7 @@ class AgentConfig(DTO):
     connection: ModelConnection | None = None
     temperature: float = Field(ge=0, le=2, allow_inf_nan=False)
     maxTokens: int = Field(ge=1, le=8192)
+    knowledgeBases: list[KnowledgeBaseInfo] = Field(default_factory=list, max_length=10)
     knowledgeBaseIds: list[Identifier] = Field(max_length=10)
     pluginIds: list[Identifier] = Field(max_length=20)
 
@@ -67,7 +73,41 @@ class HistoryMessage(DTO):
     content: str = Field(min_length=1, max_length=8000)
 
 
+class ContextPreviewRequest(DTO):
+    referenceContext: str = Field(default="", max_length=8000)
+    knowledgeBases: list[KnowledgeBaseInfo] = Field(default_factory=list, max_length=10)
+    globalPrompt: GlobalPrompt = ""
+    model: str = ""
+    actorId: Identifier | None = None
+    agentId: Identifier | None = None
+    pluginIds: list[Identifier] = Field(default_factory=list, max_length=20)
+    knowledgeBaseIds: list[Identifier] = Field(default_factory=list, max_length=10)
+    systemPrompt: str = Field(max_length=16000)
+    maxTokens: int = Field(ge=1, le=8192)
+    history: list[HistoryMessage] = Field(max_length=200)
+    historySummary: str = Field(default="", max_length=6000)
+
+    @model_validator(mode="after")
+    def validate_pairs(self) -> Self:
+        if len(self.history) % 2 or any(
+            item.role != ("user" if i % 2 == 0 else "assistant")
+            for i, item in enumerate(self.history)
+        ):
+            raise ValueError("history 必须由完整问答对组成")
+        return self
+
+
+class ContextCompressionRequest(DTO):
+    model: str = Field(min_length=1, max_length=100)
+    connection: ModelConnection | None = None
+    previousSummary: str = Field(default="", max_length=6000)
+    messages: list[HistoryMessage] = Field(min_length=1, max_length=200)
+
+
 class RuntimeRequest(DTO):
+    referenceContext: str = Field(default="", max_length=8000)
+    planTools: bool = True
+    reportContextUsage: bool = True
     runId: Identifier
     actor: Actor
     globalPrompt: GlobalPrompt = ""
@@ -75,7 +115,8 @@ class RuntimeRequest(DTO):
     userMessageId: Identifier
     assistantMessageId: Identifier
     agentConfig: AgentConfig
-    history: list[HistoryMessage] = Field(max_length=20)
+    history: list[HistoryMessage] = Field(max_length=200)
+    historySummary: str = Field(default="", max_length=6000)
     message: str = Field(min_length=1, max_length=20000)
     retrievalQuery: str | None = Field(default=None, min_length=1, max_length=8000, pattern=r"\S")
 
@@ -111,12 +152,15 @@ class KnowledgeRequest(DTO):
     knowledgeBaseIds: list[Identifier]
     query: str
     topK: Literal[5] = 5
+    includeImages: bool = False
 
 
 class KnowledgeChunk(DTO):
     citation: Citation
     content: str = Field(min_length=1)
     score: float = Field(allow_inf_nan=False)
+    imageDataUrl: str | None = Field(default=None, repr=False, exclude=True)
+    imageTokens: int = Field(default=0, ge=0)
 
 
 class KnowledgeResult(DTO):
@@ -172,6 +216,22 @@ class ToolFailure(DTO):
     error: dict[str, str]
 
 
+class RuntimeStage(DTO):
+    stageId: str
+    kind: Literal["retrieval", "context", "model", "tool"]
+    purpose: Literal["planning", "execution", "answer", "review"] | None = None
+    startedAt: str
+    durationMs: int = 0
+    status: Literal["running", "completed", "failed", "interrupted"] = "running"
+    errorCode: str | None = None
+    round: int | None = None
+    model: str | None = None
+    outcome: Literal["answer", "tool_calls"] | None = None
+    usage: Usage | None = None
+    chunkCount: int | None = None
+    toolCallId: str | None = None
+    toolName: str | None = None
+
 class ModelTestRequest(DTO):
     connection: ModelConnection
     type: Literal["chat", "embedding"] = "chat"
@@ -185,6 +245,7 @@ class ModelTestResult(DTO):
 
 
 class RuntimeResult(ModelResult):
+    stages: list[RuntimeStage] = Field(default_factory=list, max_length=128)
     runId: str
     conversationId: str
     assistantMessageId: str

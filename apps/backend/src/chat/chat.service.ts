@@ -6,6 +6,7 @@ import {
   Logger,
 } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
+import type { ConversationMemory } from '@minicoze/shared';
 import type { Prisma } from '@prisma/client';
 import { ErrorCode } from '../common/errors/error-codes';
 import { PrismaService } from '../prisma/prisma.service';
@@ -32,8 +33,8 @@ import {
   type RuntimeSseEvent,
 } from './runtime-client.service';
 
-/** 契约规定：history 最多 20 条 = 10 个完整问答对 */
-const MAX_HISTORY_TURNS = 10;
+const DEFAULT_HISTORY_TURNS = 10;
+const MAX_HISTORY_TURNS = 100;
 const MAX_HISTORY_CONTENT = 8000;
 const ATTACHMENT_ONLY_HISTORY_PLACEHOLDER = '（用户只发送了附件，附件内容已省略）';
 
@@ -60,6 +61,11 @@ interface HistoryRow {
   role: 'user' | 'assistant';
   content: string;
   attachments: HistoryAttachmentRow[];
+}
+
+interface ContextState {
+  contextSummary?: string | null;
+  contextSummaryThrough?: string | null;
 }
 
 export interface RunChatInput {
@@ -112,6 +118,25 @@ export class ChatService {
     this.busy.add(conversationId);
   }
 
+  async assertReady(): Promise<void> {
+    await this.runtime.assertReady();
+  }
+
+  async memory(conversationId: string, userId: string): Promise<ConversationMemory> {
+    const conversation = await this.conversations.assertOwned(conversationId, userId);
+    if (!conversation.agentId) throw new HttpException('请先选择智能体', HttpStatus.BAD_REQUEST);
+    const config = await this.agents.getAgentConfig(conversation.agentId, userId);
+    const configuredTurns = config.contextLimit ?? DEFAULT_HISTORY_TURNS;
+    const effectiveTurns = Math.min(configuredTurns, MAX_HISTORY_TURNS);
+    const context = await this.conversationContext(conversationId, userId, config, conversation, [], false);
+    const preferences = await this.prisma.user.findUnique({ where: { id: userId }, select: { globalPrompt: true } });
+    const referenceContext = await this.referenceContext(conversationId, userId, config);
+    const preview = await this.runtime.previewContext({ referenceContext, knowledgeBases: config.knowledgeBases, globalPrompt: preferences?.globalPrompt ?? '', model: config.model, actorId: userId, agentId: config.id, pluginIds: config.pluginIds, knowledgeBaseIds: config.knowledgeBaseIds, systemPrompt: config.systemPrompt, maxTokens: config.maxTokens, history: context.history, historySummary: context.summary });
+    const retainedTurns = preview.history.length / 2;
+    return { ...preview, conversationId, systemPrompt: config.systemPrompt, configuredTurns, effectiveTurns,
+      retainedTurns, availableTurns: Math.max(0, effectiveTurns - retainedTurns), summary: context.summary, compressionPending: context.compressionPending, asOf: new Date().toISOString() };
+  }
+
   release(conversationId: string): void {
     this.busy.delete(conversationId);
   }
@@ -153,12 +178,15 @@ export class ChatService {
       throw new ForbiddenException('会话不属于指定 Agent');
     }
 
+    await this.assertReady();
     const run = await this.prepareRun({
       conversationId: input.conversationId,
       userId: input.userId,
       agentId: input.agentId,
       content: input.message,
       agentConfig: input.agentConfig,
+      contextState: conversation,
+      signal: input.signal,
       useGlobalPrompt: input.useGlobalPrompt,
     });
 
@@ -232,6 +260,7 @@ export class ChatService {
     const agentConfig = input.agentConfig
       ?? await this.agents.getAgentConfig(agentId, input.userId);
 
+    await this.assertReady();
     const run = await this.prepareRun({
       conversationId: input.conversationId,
       userId: input.userId,
@@ -239,6 +268,8 @@ export class ChatService {
       content: input.content,
       attachmentIds: input.attachmentIds,
       agentConfig,
+      contextState: conversation,
+      signal: input.signal,
     });
     const request = run.request;
     const persistContext = {
@@ -303,6 +334,23 @@ export class ChatService {
             yield event;
             continue;
           }
+          if (event.type === 'context.updated') {
+            const d = event.data;
+            if (!Number.isSafeInteger(d.usedTokens) || Number(d.usedTokens) < 0 || !Number.isSafeInteger(d.maxTokens) || Number(d.maxTokens) <= 0
+              || !Number.isSafeInteger(d.reservedOutputTokens) || Number(d.reservedOutputTokens) < 0 || !['estimated', 'actual'].includes(String(d.source))) {
+              throw new RuntimeCallError('MODEL_PROTOCOL_ERROR', '上下文用量格式无效', { kind: 'http' });
+            }
+            yield event;
+            continue;
+          }
+          if (event.type === 'knowledge.started') {
+            const ids = event.data.knowledgeBaseIds;
+            if (!Array.isArray(ids) || !ids.length || ids.some(id => typeof id !== 'string' || !request.agentConfig.knowledgeBaseIds.includes(id))) {
+              throw new RuntimeCallError('MODEL_PROTOCOL_ERROR', 'Runtime 检索提示范围不符合约定', { kind: 'http' });
+            }
+            yield event;
+            continue;
+          }
           if (event.type === 'knowledge.result') {
             if (
               (event.data.status !== 'matched' && event.data.status !== 'no_match')
@@ -319,6 +367,9 @@ export class ChatService {
           }
           // 处理终止事件
           if (event.type === 'run.completed') {
+            if (typeof event.data.content === 'string' && !event.data.content.trim()) {
+              throw new RuntimeCallError('MODEL_EMPTY_RESPONSE', '模型未返回有效正文，请重试', { kind: 'runtime' });
+            }
             if (
               !isRuntimeResult(event.data)
               || event.data.runId !== request.runId
@@ -504,11 +555,18 @@ export class ChatService {
     content: string;
     attachmentIds?: string[];
     agentConfig: RuntimeAgentConfig;
+    contextState: ContextState;
+    signal?: AbortSignal;
     useGlobalPrompt?: boolean;
   }): Promise<{ request: RuntimeRequestBody }> {
     if (input.agentConfig.id !== input.agentId) {
       throw new HttpException('Agent 发布配置与当前 Agent 不一致', HttpStatus.INTERNAL_SERVER_ERROR);
     }
+
+    // 压缩先于本轮消息落库；失败时不留下无法继续发送的助手占位消息。
+    const pendingAttachments = input.attachmentIds?.length ? await this.resolveAttachments(this.prisma, input.conversationId, input.attachmentIds) : [];
+    const context = await this.conversationContext(input.conversationId, input.userId, input.agentConfig, input.contextState, [], true, buildAttachmentMessage(input.content, pendingAttachments), input.signal);
+    const referenceContext = await this.referenceContext(input.conversationId, input.userId, input.agentConfig);
 
     const turn = await this.prisma.$transaction(async (tx) => {
       // 先校验附件再落消息：校验失败时事务回滚，附件保持未绑定，可重试
@@ -579,12 +637,8 @@ export class ChatService {
       return { userMessage, assistantMessage, attachments };
     });
 
-    const { contextLimit = MAX_HISTORY_TURNS, model, ...runtimeRest } = input.agentConfig;
+    const { contextLimit: _contextLimit, model, ...runtimeRest } = input.agentConfig;
     const runtimeConfig = { ...runtimeRest, model };
-    const history = await this.buildHistory(input.conversationId, contextLimit, [
-      turn.userMessage.id,
-      turn.assistantMessage.id,
-    ]);
 
     // Web 调用每轮只读一次并固定为快照；公开 API 显式关闭，不读用户个性化设置
     let globalPrompt: string | undefined;
@@ -604,12 +658,52 @@ export class ChatService {
         userMessageId: turn.userMessage.id,
         assistantMessageId: turn.assistantMessage.id,
         agentConfig: runtimeConfig,
-        history,
+        history: context.history,
+        referenceContext,
+        ...(context.summary ? { historySummary: context.summary } : {}),
         message: buildAttachmentMessage(input.content, turn.attachments),
         retrievalQuery: buildRetrievalQuery(input.content, turn.attachments),
         ...(globalPrompt ? { globalPrompt } : {}),
       },
     };
+  }
+
+  private async referenceContext(conversationId: string, userId: string, config: RuntimeAgentConfig): Promise<string> {
+    if (!config.knowledgeBaseIds.length || config.contextLimit === 0) return '';
+    // 运行记录只索引曾经采用的引用；每轮重新校验当前绑定与源片段，不能把助手自述当成事实。
+    const runs = await this.prisma.operationRuntimeRun.findMany({
+      where: { conversationId, userId, agentId: config.id, status: 'completed' },
+      orderBy: { startedAt: 'desc' }, take: 8, select: { events: true },
+    });
+    const ids = new Set<string>();
+    for (const run of runs) {
+      if (!Array.isArray(run.events)) continue;
+      for (const event of run.events) {
+        if (!event || typeof event !== 'object' || Array.isArray(event) || event.type !== 'runtime.result') continue;
+        const data = event.data;
+        if (!data || typeof data !== 'object' || Array.isArray(data) || !Array.isArray(data.citations)) continue;
+        for (const citation of data.citations) {
+          if (citation && typeof citation === 'object' && !Array.isArray(citation)
+            && typeof citation.chunkId === 'string' && typeof citation.knowledgeBaseId === 'string'
+            && config.knowledgeBaseIds.includes(citation.knowledgeBaseId)) ids.add(citation.chunkId);
+        }
+      }
+    }
+    if (!ids.size) return '';
+    const chunks = await this.prisma.knowledgeChunk.findMany({
+      where: { id: { in: [...ids].slice(0, 40) }, enabled: true,
+        knowledgeBaseId: { in: config.knowledgeBaseIds },
+        knowledgeBase: { workspaceId: userId, status: 'ACTIVE' }, document: { status: 'READY' } },
+      select: { id: true, content: true, document: { select: { title: true } } },
+    });
+    let reference = '';
+    for (const id of ids) {
+      const chunk = chunks.find(item => item.id === id);
+      if (!chunk) continue;
+      const entry = `[${chunk.id}] ${chunk.document.title}\n${chunk.content}\n`;
+      if (reference.length + entry.length <= 8000) reference += entry;
+    }
+    return reference;
   }
 
   /**
@@ -670,6 +764,52 @@ export class ChatService {
    * 所以这里按 seq 扫描，只收「完整的 user→assistant 对」，
    * 最后落单的 user（生成中/已中断）直接丢掉。
    */
+  private async conversationContext(
+    conversationId: string, userId: string, config: RuntimeAgentConfig, state: ContextState,
+    excludeIds: string[], compress: boolean, currentMessage = '', signal?: AbortSignal,
+  ): Promise<{ history: RuntimeHistoryMessage[]; summary: string; compressionPending: boolean }> {
+    const turns = Math.min(config.contextLimit ?? DEFAULT_HISTORY_TURNS, MAX_HISTORY_TURNS);
+    if (turns === 0) return { history: [], summary: '', compressionPending: false };
+    const all = await this.buildHistory(conversationId, Number.MAX_SAFE_INTEGER, excludeIds);
+    const cursor = state.contextSummaryThrough ? all.findIndex(message => message.id === state.contextSummaryThrough) : -1;
+    const fresh = all.slice(cursor + 1);
+    let kept = Math.min(turns * 2, fresh.length);
+    // token 计数及工具返回后的整理由 Runtime 统一处理，这里仅整理超出保留轮数的历史。
+    const older = fresh.slice(0, fresh.length - kept);
+    let summary = state.contextSummary ?? '';
+    if (compress && older.length) {
+      const parts = older.flatMap(message => {
+        const chars = Array.from(message.content);
+        return Array.from({ length: Math.ceil(chars.length / 1500) }, (_, index) => ({
+          ...message, id: `${message.id}:${index}`, content: chars.slice(index * 1500, (index + 1) * 1500).join(''),
+        }));
+      });
+      let offset = 0;
+      while (offset < parts.length) {
+        signal?.throwIfAborted();
+        const batch: RuntimeHistoryMessage[] = [];
+        let bytes = 0;
+        while (offset < parts.length && bytes + Buffer.byteLength(parts[offset].content) <= 8000) {
+          bytes += Buffer.byteLength(parts[offset].content);
+          batch.push(parts[offset++]);
+        }
+        const startedAt = new Date();
+        const result = await this.runtime.compressContext({ model: config.model, connection: config.connection,
+          previousSummary: summary, messages: batch }, signal);
+        summary = result.summary;
+        await this.prisma.operationTelemetry.create({ data: { ownerId: userId, agentId: config.id, kind: 'context_compression',
+          status: 'completed', startedAt, durationMs: Date.now() - startedAt.getTime(), inputTokens: result.usage?.promptTokens,
+          itemCount: batch.length, data: { conversationId, model: config.model, usage: result.usage as unknown as Prisma.InputJsonValue } } });
+      }
+      const updated = await this.prisma.conversation.updateMany({
+        where: { id: conversationId, userId, contextSummaryThrough: state.contextSummaryThrough ?? null },
+        data: { contextSummary: summary, contextSummaryThrough: older.at(-1)!.id },
+      });
+      if (!updated.count) throw new HttpException('会话上下文已更新，请重新发送', HttpStatus.CONFLICT);
+    }
+    return { history: kept ? fresh.slice(-kept) : [], summary, compressionPending: !compress && older.length > 0 };
+  }
+
   private async buildHistory(
     conversationId: string,
     contextLimit: number,
@@ -716,6 +856,11 @@ export class ChatService {
         continue;
       }
       if (pendingUser) {
+        // 供应商可能以完成终态返回空正文；保留原记录，但空问答对不能进入 Runtime 历史。
+        if (!row.content.trim()) {
+          pendingUser = null;
+          continue;
+        }
         pairs.push(pendingUser, {
           id: row.id,
           role: 'assistant',
@@ -726,7 +871,7 @@ export class ChatService {
       }
     }
 
-    const turns = Math.min(contextLimit, MAX_HISTORY_TURNS);
+    const turns = contextLimit;
     const selected = pairs.slice(-2 * turns);
     // 从最新一轮往回数：最近 RECENT_ATTACHMENT_TURNS 轮注入全文，其余降级为摘要
     const userPositions = selected
@@ -795,6 +940,9 @@ export class ChatService {
     status: 'completed' | 'failed' | 'cancelled' | 'running',
     context?: { runId: string; conversationId: string },
   ): Promise<boolean> {
+    if (status === 'completed' && !content.trim()) {
+      throw new RuntimeCallError('MODEL_EMPTY_RESPONSE', '模型未返回有效正文，请重试', { kind: 'runtime' });
+    }
     try {
       await this.prisma.message.update({
         where: { id: assistantMessageId },

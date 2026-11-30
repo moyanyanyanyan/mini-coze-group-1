@@ -27,6 +27,13 @@ enum KnowledgeDocumentSourceType {
   DOCX
   PPTX
   MARKDOWN
+  MD
+  XLSX
+  CSV
+  PNG
+  JPG
+  JPEG
+  WEBP
   HTML
 }
 
@@ -47,6 +54,7 @@ enum KnowledgeDocumentStage {
 }
 
 model KnowledgeDocument {
+  operationAttempts OperationDocumentAttempt[]
   id               String                      @id @default(uuid())
   knowledgeBaseId  String
   knowledgeBase    KnowledgeBase               @relation(fields: [knowledgeBaseId], references: [id], onDelete: Cascade)
@@ -79,6 +87,9 @@ model KnowledgeChunk {
   endOffset       Int
   enabled         Boolean               @default(true)
   sourceRanges    Json?
+  imageBytes      Bytes?
+  imageMimeType   String?
+  visualLocation  Json?
   vector          KnowledgeChunkVector?
 
   @@unique([documentId, position])

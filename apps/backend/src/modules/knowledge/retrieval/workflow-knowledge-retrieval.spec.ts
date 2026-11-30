@@ -49,12 +49,13 @@ describe('KnowledgeRetrievalService workflow options', () => {
       ]),
     };
     const embedding = { embed: jest.fn().mockResolvedValue({ model: 'm', vectors: [Array(512).fill(0.01)] }) };
-    return { service: new KnowledgeRetrievalService(prisma as never, embedding as never), prisma };
+    const telemetry = { record: jest.fn() };
+    return { service: new KnowledgeRetrievalService(prisma as never, embedding as never, telemetry as never), prisma, embedding, telemetry };
   }
 
   it('accepts topK below 5 and filters hits under minScore', async () => {
     const { service, prisma } = setupService();
-    const result = await service.searchAuthorized(['kb-1'], '问题', 3, 0.5);
+    const result = await service.searchAuthorized(['kb-1'], '问题', 3, undefined, 0.5);
     expect(result.status).toBe('HIT');
     expect(result.hits.map((hit) => hit.chunkId)).toEqual(['high']);
     expect(prisma.$queryRaw).toHaveBeenCalledTimes(1);
@@ -62,7 +63,25 @@ describe('KnowledgeRetrievalService workflow options', () => {
 
   it('returns NO_HIT when every hit is under minScore', async () => {
     const { service } = setupService();
-    await expect(service.searchAuthorized(['kb-1'], '问题', 5, 0.9)).resolves.toEqual({ status: 'NO_HIT', hits: [] });
+    await expect(service.searchAuthorized(['kb-1'], '问题', 5, undefined, 0.9)).resolves.toEqual({ status: 'NO_HIT', hits: [] });
+  });
+
+  it.each([
+    [0.5, 'HIT', 1],
+    [0.9, 'NO_HIT', 0],
+  ])('records the filtered result with minScore %s and preserves embedding scope', async (minScore, status, itemCount) => {
+    const { service, embedding, telemetry } = setupService();
+    const scope = { ownerId: 'user-1', agentId: 'agent-1', runId: 'run-1', source: 'chat' as const };
+    const result = await service.searchAuthorized(['kb-1'], 'q', 3, scope, minScore as number);
+    expect(result.status).toBe(status);
+    expect(result.hits).toHaveLength(itemCount as number);
+    expect(embedding.embed).toHaveBeenCalledWith(['q'], {
+      ...scope, source: 'retrieval', knowledgeBaseIds: ['kb-1'],
+    });
+    expect(telemetry.record).toHaveBeenCalledWith(expect.objectContaining({
+      ownerId: scope.ownerId, agentId: scope.agentId, runId: scope.runId, status, itemCount,
+      data: expect.objectContaining({ hits: result.hits, source: 'chat' }),
+    }));
   });
 
   it('still rejects topK outside 1-5', async () => {
@@ -92,6 +111,6 @@ describe('POST /internal/knowledge/workflow-retrieval', () => {
       code: 200, message: 'ok', data: { status: 'NO_HIT', hits: [] },
     });
     expect(access.workflowAllowedIds).toHaveBeenCalledWith('user-1', 'user-1', ['kb-1']);
-    expect(retrieval.searchAuthorized).toHaveBeenCalledWith(['kb-1'], '问题', 3, 0.4);
+    expect(retrieval.searchAuthorized).toHaveBeenCalledWith(['kb-1'], '问题', 3, undefined, 0.4);
   });
 });

@@ -23,11 +23,10 @@ export function ApiKeyManagementView({
       <NoticeToast notice={notice} />
 
       <div className="api-keys-shell">
-        <header className="api-keys-header">
+        <header className="api-keys-header page-heading">
           <div>
-            <p className="api-keys-eyebrow">Develop / API</p>
-            <h1 id="api-keys-title">API 密钥</h1>
-            <p className="api-keys-description">
+            <h1 className="page-heading-title" id="api-keys-title">API 密钥</h1>
+            <p className="api-keys-description page-heading-description">
               API Keys 用于将妙搭智能体接入外部应用。请妥善保管，避免泄露。
             </p>
           </div>

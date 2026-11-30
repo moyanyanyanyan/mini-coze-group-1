@@ -270,10 +270,10 @@
 .workspace-content {
   position: relative;
   overflow: auto;
-  background: var(--surface);
+  background: var(--page-background);
 }
 
-.workspace-sidebar { background: var(--surface-muted); padding: var(--gutter-block) var(--gutter-inline); }
+.workspace-sidebar { background: var(--sidebar-bg); padding: var(--gutter-block) var(--gutter-inline); }
 .workspace-sidebar::after { display: none; }
 .workspace-nav-item.is-active { box-shadow: none; }
 .workspace-sidebar-footer { padding-bottom: 0; }

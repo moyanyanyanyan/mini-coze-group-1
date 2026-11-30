@@ -257,10 +257,10 @@ export function ModelManagementView({
   return (
     <section className="feature-page model-page">
       <div className="model-content">
-        <header className="model-heading">
+        <header className="model-heading page-heading">
           <div>
-            <h1>模型管理</h1>
-            <p>统一维护服务商与模型连接配置。API Key 加密入库，任何接口与日志都不会返回明文。</p>
+            <h1 className="page-heading-title">模型管理</h1>
+            <p className="page-heading-description">统一维护服务商与模型连接配置。API Key 加密入库，任何接口与日志都不会返回明文。</p>
           </div>
           <span className="model-protocol-chip">OpenAI 兼容协议</span>
         </header>
@@ -498,7 +498,7 @@ export function ModelManagementView({
             <div className="model-provider-note">
               <div>
                 <h2>服务商</h2>
-                <p>一个服务商可以配置多个模型；模型未填写独立地址时，继承服务商默认地址。</p>
+                <p>目前仅支持 OpenAI 兼容服务。一个服务商可以配置多个模型；模型未填写独立地址时，继承服务商默认地址。</p>
               </div>
             </div>
 
@@ -764,7 +764,8 @@ export function ModelManagementView({
               </label>
               <div className="model-field">
                 <span>协议</span>
-                <span className="model-readonly">OpenAI 兼容 Chat Completions</span>
+                <span className="model-readonly">OpenAI 兼容</span>
+                <small>目前仅支持 OpenAI 兼容服务；聊天模型使用 Chat Completions 接口，向量模型使用 Embeddings 接口。</small>
               </div>
 
               {localError ?? formError ? (

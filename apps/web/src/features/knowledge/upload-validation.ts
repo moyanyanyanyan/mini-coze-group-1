@@ -1,4 +1,4 @@
-export const KNOWLEDGE_FILE_ACCEPT = '.txt,.json,.md,.markdown,.html,.htm,.pdf,.docx,.pptx,.png,.jpg,.jpeg';
+export const KNOWLEDGE_FILE_ACCEPT = '.txt,.json,.md,.markdown,.html,.htm,.pdf,.docx,.pptx,.png,.jpg,.jpeg,.xlsx,.csv,.webp';
 
 const MIB = 1024 * 1024;
 
@@ -26,5 +26,8 @@ export function knowledgeUploadError(file: KnowledgeUploadCandidate): string | n
   if (extension === '.png' || extension === '.jpg' || extension === '.jpeg') {
     return file.size > 10 * MIB ? 'PNG / JPG / JPEG 图片不能超过 10 MiB' : null;
   }
-  return '只支持 TXT、JSON、MD、HTML、PDF、DOCX、PPTX、PNG、JPG、JPEG 文件';
+  if (extension === '.csv') return file.size > 2 * MIB ? 'CSV 文件不能超过 2 MiB' : null;
+  if (extension === '.webp') return file.size > 5 * MIB ? 'WEBP 图片不能超过 5 MiB' : null;
+  if (extension === '.xlsx') return file.size > 20 * MIB ? 'XLSX 文件不能超过 20 MiB' : null;
+  return '只支持 TXT、JSON、MD、HTML、PDF、DOCX、PPTX、PNG、JPG、JPEG、WEBP、XLSX、CSV 文件';
 }

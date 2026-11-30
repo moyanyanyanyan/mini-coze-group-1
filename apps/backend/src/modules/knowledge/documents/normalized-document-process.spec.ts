@@ -5,6 +5,7 @@ describe('KnowledgeDocumentService processing adapters', () => {
     const updates: Record<string, unknown>[] = [];
     const persisted: Record<string, unknown>[] = [];
     const prisma: {
+      knowledgeBase: { findUniqueOrThrow: jest.Mock };
       knowledgeDocument: {
         findUniqueOrThrow: jest.Mock;
         update: jest.Mock;
@@ -16,6 +17,7 @@ describe('KnowledgeDocumentService processing adapters', () => {
       $transaction: jest.Mock;
       $executeRaw: jest.Mock;
     } = {
+      knowledgeBase: { findUniqueOrThrow: jest.fn().mockResolvedValue({ workspaceId: 'ws' }) },
       knowledgeDocument: {
         findUniqueOrThrow: jest.fn().mockResolvedValue({
           id: 'doc-1',

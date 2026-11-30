@@ -24,7 +24,7 @@ export function CreateAgentView({
 }: CreateAgentViewProps) {
   return (
     <div className="ab-modal-backdrop" onClick={onClose} role="dialog" aria-modal="true" aria-label="新建智能体">
-      <div className="ab-modal" onClick={(e) => e.stopPropagation()}>
+      <div className="ab-modal ab-modal-create" onClick={(e) => e.stopPropagation()}>
         <header className="ab-modal-header">
           <h3 className="ab-modal-title">新建智能体</h3>
           <button className="ab-modal-close" onClick={onClose} aria-label="关闭">×</button>

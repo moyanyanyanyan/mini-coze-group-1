@@ -5,6 +5,7 @@ coverage/
 .env.*
 !.env.example
 .venv/
+.venv-ocr/
 venv/
 __pycache__/
 *.py[cod]

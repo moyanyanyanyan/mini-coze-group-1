@@ -25,6 +25,7 @@ export interface RuntimeAgentConfig {
   temperature: number;
   maxTokens: number;
   knowledgeBaseIds: string[];
+  knowledgeBases?: { id: string; name: string }[];
   pluginIds: string[];
 }
 

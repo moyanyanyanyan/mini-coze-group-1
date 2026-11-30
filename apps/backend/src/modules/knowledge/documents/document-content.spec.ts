@@ -41,6 +41,10 @@ describe('document content extraction', () => {
     expect(sourceTypeFromFilename('rules.html')).toBe('HTML');
     expect(sourceTypeFromFilename('rules.htm')).toBe('HTML');
     expect(sourceTypeFromFilename('rules.PDF')).toBe('PDF');
+    expect(sourceTypeFromFilename('table.xlsx')).toBe('XLSX');
+    expect(sourceTypeFromFilename('table.csv')).toBe('CSV');
+    expect(sourceTypeFromFilename('photo.webp')).toBe('WEBP');
+    expect(() => sourceTypeFromFilename('rules.exe')).toThrow(DocumentContentError);
     expect(sourceTypeFromFilename('manual.docx')).toBe('DOCX');
     expect(sourceTypeFromFilename('manual.DOCX')).toBe('DOCX');
     expect(sourceTypeFromFilename('deck.pptx')).toBe('PPTX');

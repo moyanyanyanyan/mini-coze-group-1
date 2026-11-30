@@ -24,19 +24,22 @@ export function PluginsView({
   onOpenAdd, toast,
 }: PluginsViewProps) {
   return (
-    <section className="feature-page plugins-page" aria-label="插件市场">
+    <section className="feature-page plugins-page" aria-label="插件">
       <header className="pm-header">
-        <div className="pm-header-inner">
+        <div className="pm-header-inner page-heading">
           <div>
-            <span className="pm-eyebrow">TOOL BLOCKS</span>
-            <h1>工具积木</h1>
-            <p>挑选现成能力，像拼积木一样装到你的智能体上。</p>
+            <h1 className="page-heading-title">插件</h1>
+            <p className="page-heading-description">管理和连接插件，为智能体扩展能力。</p>
           </div>
+        </div>
+      </header>
+
+      <main className="pm-main">
           {onOpenAdd ? (
             <div className="pm-header-actions">
               <button
                 type="button"
-                className="pm-button pm-button-primary pm-button-header"
+                className="pm-button pm-button-primary"
                 onClick={onOpenAdd}
               >
                 <LinkIcon />
@@ -44,10 +47,6 @@ export function PluginsView({
               </button>
             </div>
           ) : null}
-        </div>
-      </header>
-
-      <main className="pm-main">
         <div className="pm-toolbar">
           <input
             className="pm-search"

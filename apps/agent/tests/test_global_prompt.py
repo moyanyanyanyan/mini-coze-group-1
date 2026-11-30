@@ -11,7 +11,7 @@ from fastapi.testclient import TestClient
 from app.main import app
 from app.api import runtime as routes
 from app.runtime import ModelError, ModelResult, call_model
-from app.runtime.schemas import RuntimeRequest, KnowledgeResult
+from app.runtime.schemas import RuntimeRequest, KnowledgeResult, ModelInput
 from app.runtime.service import RuntimeService
 from app.workflow import runtime_adapter
 from app.workflow.execution import execute
@@ -20,6 +20,24 @@ from test_runtime import settings, body, stream_bytes
 from test_tool_loop import run, tool_stream, answer
 
 EXAMPLES = Path(__file__).resolve().parents[3] / "docs/workflows"
+
+
+def test_global_prompt_summary_and_full_history_coexist(settings, body):
+    settings.context_token_limit = 100000
+    body['globalPrompt'] = '偏好 TypeScript'
+    body['historySummary'] = '已确认小说项目约束'
+    body['history'] = [{'id': f'{role}-{index}', 'role': role, 'content': '历史'}
+                       for index in range(100) for role in ('user', 'assistant')]
+    knowledge = KnowledgeResult.model_validate({'status': 'matched', 'chunks': [{
+        'citation': {'knowledgeBaseId': 'kb', 'documentId': 'doc', 'chunkId': 'chunk', 'title': '参考资料'},
+        'content': '知识库参考', 'score': 0.9,
+    }]})
+    messages = RuntimeService(settings).context(RuntimeRequest.model_validate(body), knowledge)
+    assert len(messages) == 205
+    assert messages[1].content == '用户补充偏好：\n偏好 TypeScript'
+    assert '已确认小说项目约束' in messages[2].content
+    assert messages[-1].content == '你好'
+    ModelInput(model=body['agentConfig']['model'], messages=messages)
 
 
 @pytest.fixture
@@ -44,6 +62,8 @@ def test_chat_http_injection(settings, body, monkeypatch, path, prompt):
     monkeypatch.setattr(routes, 'get_settings', lambda: settings)
     monkeypatch.setitem(app.dependency_overrides, routes.get_runtime, lambda: service)
     with TestClient(app) as client:
+        # 只隔离启动预热；请求仍经过真实就绪检查、校验和模型调用链。
+        monkeypatch.setattr(app.state, 'readiness', 'ready', raising=False)
         response = client.post('/internal/runtime/' + path, json=body,
                                headers={'Authorization': 'Bearer test-internal'})
         assert response.status_code == 200
@@ -68,6 +88,7 @@ def test_chat_http_injection(settings, body, monkeypatch, path, prompt):
 def test_invalid_prompt_rejected_on_both_routes(settings, body, load_example, monkeypatch, prompt):
     monkeypatch.setattr(routes, 'get_settings', lambda: settings)
     with TestClient(app) as client:
+        monkeypatch.setattr(app.state, 'readiness', 'ready', raising=False)
         for path in ['run', 'stream']:
             response = client.post('/internal/runtime/' + path, json={**body, 'globalPrompt': prompt},
                                    headers={'Authorization': 'Bearer test-internal'})
@@ -81,7 +102,8 @@ def test_tool_rounds_keep_single_prompt(settings, body):
     body['globalPrompt'] = '使用简短中文'
     events, _, requests = run(settings, body, [tool_stream(), answer()])
     assert events[-1]['type'] == 'run.completed'
-    assert len(requests) == 2
+    assert len(requests) == 3
+    assert 'tools' not in requests[-1]
     for request in requests:
         assert sum(m.get('content') == '用户补充偏好：\n使用简短中文' for m in request['messages']) == 1
         assert request['messages'][1]['role'] == 'user'
@@ -90,8 +112,10 @@ def test_tool_rounds_keep_single_prompt(settings, body):
 def test_chat_budget_includes_global_prompt(settings, body):
     settings.context_token_limit = 1024
     body['globalPrompt'] = 'x' * 1100
-    with pytest.raises(ModelError, match='预算'):
-        RuntimeService(settings).context(RuntimeRequest.model_validate(body), KnowledgeResult(status='no_match', chunks=[]))
+    messages = RuntimeService(settings).context(RuntimeRequest.model_validate(body), KnowledgeResult(status='no_match', chunks=[]))
+    assert any('x' * 1100 in m.content for m in messages)
+    from app.runtime.token_budget import context_tokens
+    assert context_tokens([m.model_dump() for m in messages]) > settings.context_token_limit
 
 
 @pytest.mark.parametrize('prompt', ['', '偏好 {{node-start-1.query}}', '偏' * 4000])

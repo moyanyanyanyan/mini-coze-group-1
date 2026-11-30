@@ -10,7 +10,7 @@ export interface KnowledgeBaseItem {
 export interface KnowledgeDocumentItem {
   id: string;
   title: string;
-  sourceType: 'TEXT' | 'TXT' | 'JSON' | 'PDF' | 'IMAGE' | 'DOCX' | 'PPTX' | 'MARKDOWN' | 'HTML';
+  sourceType: 'TEXT' | 'TXT' | 'JSON' | 'PDF' | 'IMAGE' | 'DOCX' | 'PPTX' | 'MARKDOWN' | 'HTML' | 'MD' | 'XLSX' | 'CSV' | 'PNG' | 'JPG' | 'JPEG' | 'WEBP';
   status: 'PROCESSING' | 'READY' | 'FAILED';
   stage: string;
   chunkCount: number;
@@ -61,7 +61,13 @@ export interface KnowledgeSearchPreview {
     endOffset: number | null;
     sourceRanges: KnowledgeSourceRanges | null;
     score: number;
+    visual?: KnowledgeVisualSource;
   }[];
+}
+
+export interface KnowledgeVisualSource {
+  mimeType: string;
+  location: { pageNumber?: number; slideNumber?: number; path?: string };
 }
 
 export interface KnowledgeCatalogState {
@@ -94,6 +100,7 @@ export interface KnowledgeDocumentsState {
   sourceMode: DocumentSourceMode;
   documentTitle: string;
   documentText: string;
+  documentFileName: string | null;
   selectedDocumentId: string | null;
   selectedDocument: KnowledgeDocumentItem | undefined;
   documentDrawerOpen: boolean;
@@ -156,6 +163,8 @@ export interface KnowledgeViewProps {
   actions: KnowledgeActions;
   confirmation: ReactNode;
   fileInputRef: RefObject<HTMLInputElement | null>;
+  getOriginalFileUrl: (documentId: string) => string;
+  getVisualFileUrl?: (chunkId: string) => string;
   onBackToCenter: () => void;
   editDialogOpen: boolean;
   editName: string;

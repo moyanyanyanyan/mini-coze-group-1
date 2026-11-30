@@ -1,4 +1,5 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, ServiceUnavailableException } from '@nestjs/common';
+import type { ConversationMemory } from '@minicoze/shared';
 
 // 智能体配置
 export interface RuntimeModelConnection {
@@ -38,6 +39,8 @@ export interface RuntimeRequestBody {
   assistantMessageId: string;
   agentConfig: RuntimeAgentConfig;
   history: RuntimeHistoryMessage[];
+  historySummary?: string;
+  referenceContext?: string;
   message: string;
   /** 用户级全局 Prompt 的本轮快照；空值不传 */
   globalPrompt?: string;
@@ -52,8 +55,10 @@ export interface RuntimeSseEvent {
   seq: number;
   timestamp: string;
   type:
+    | 'context.updated'
     | 'run.started'
     | 'knowledge.result'
+    | 'knowledge.started'
     | 'message.delta'
     | 'tool.started'
     | 'tool.completed'
@@ -91,6 +96,7 @@ export type RuntimeToolResult =
     };
 
 export interface RuntimeResult {
+  stages?: unknown;
   runId: string;
   conversationId: string;
   assistantMessageId: string;
@@ -119,6 +125,7 @@ export class RuntimeCallError extends Error {
       kind?: RuntimeCallErrorKind;
       httpStatus?: number;
       cause?: unknown;
+      stages?: unknown;
     } = {},
   ) {
     super(message, options.cause === undefined ? undefined : { cause: options.cause });
@@ -142,6 +149,7 @@ export function isRuntimeResult(value: unknown): value is RuntimeResult {
     && typeof value.assistantMessageId === 'string'
     && value.status === 'completed'
     && typeof value.content === 'string'
+    && value.content.trim().length > 0
     && (value.finishReason === 'stop' || value.finishReason === 'length')
     && (
       usage === undefined
@@ -307,6 +315,64 @@ export class RuntimeClientService {
   // 切 mock / 切真身只改这个环境变量
   private readonly baseUrl = process.env.AGENT_SERVICE_URL ?? 'http://localhost:8000';
   private readonly token = process.env.INTERNAL_SERVICE_TOKEN ?? '';
+
+  async readiness(): Promise<{ status: 'starting' | 'ready' | 'failed' | 'unavailable' }> {
+    try {
+      const response = await fetch(new URL('/ready', this.baseUrl), { signal: AbortSignal.timeout(2000) });
+      const body = await response.json() as { status?: unknown };
+      if (response.status === 200 && body.status === 'ready') return { status: 'ready' };
+      if (response.status === 503 && (body.status === 'starting' || body.status === 'failed')) return { status: body.status };
+    } catch (error) {
+      this.logger.debug(`Runtime readiness probe failed: ${error instanceof Error ? error.name : 'unknown'}`);
+    }
+    return { status: 'unavailable' };
+  }
+
+  async assertReady(): Promise<void> {
+    if ((await this.readiness()).status !== 'ready') {
+      throw new ServiceUnavailableException({ code: 'SERVICE_NOT_READY', message: '对话服务尚未就绪，请稍后重试' });
+    }
+  }
+
+  async compressContext(input: { model: string; connection?: RuntimeModelConnection; previousSummary: string; messages: RuntimeHistoryMessage[] }, signal?: AbortSignal): Promise<{ summary: string; usage: RuntimeUsage | null }> {
+    if (!this.token) throw new ServiceUnavailableException({ code: 'CONTEXT_COMPRESSION_FAILED', message: '上下文压缩服务未配置' });
+    const response = await fetch(`${this.baseUrl}/internal/runtime/context/compress`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${this.token}` },
+      body: JSON.stringify(input), signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(120_000)]) : AbortSignal.timeout(120_000),
+    }).catch(() => {
+      if (signal?.aborted) throw signal.reason;
+      throw new ServiceUnavailableException({ code: 'CONTEXT_COMPRESSION_FAILED', message: '历史摘要生成失败，请重试；原始对话已保留' });
+    });
+    if (!response.ok) throw new ServiceUnavailableException({ code: 'CONTEXT_COMPRESSION_FAILED', message: '历史摘要生成失败，请重试；原始对话已保留' });
+    const body = await response.json();
+    if (!isRecord(body) || typeof body.summary !== 'string' || !body.summary.trim() || Buffer.byteLength(body.summary) > 6000) {
+      throw new ServiceUnavailableException({ code: 'CONTEXT_COMPRESSION_FAILED', message: '历史摘要无效，原始对话已保留' });
+    }
+    const usage = body.usage;
+    if (usage !== null && (!isRecord(usage) || !['promptTokens', 'completionTokens', 'totalTokens'].every(key => Number.isSafeInteger(usage[key]) && Number(usage[key]) >= 0)
+      || usage.totalTokens !== Number(usage.promptTokens) + Number(usage.completionTokens))) throw new ServiceUnavailableException({ code: 'CONTEXT_COMPRESSION_FAILED', message: '压缩用量响应无效' });
+    return { summary: body.summary, usage: usage as RuntimeUsage | null };
+  }
+
+  async previewContext(input: { referenceContext?: string; knowledgeBases?: { id: string; name: string }[]; globalPrompt?: string; model?: string; actorId?: string; agentId?: string; pluginIds?: string[]; knowledgeBaseIds?: string[]; systemPrompt: string; maxTokens: number; history: RuntimeHistoryMessage[]; historySummary?: string }): Promise<Pick<ConversationMemory, 'tokenLimit' | 'estimatedInputTokens' | 'reservedOutputTokens' | 'remainingTokens' | 'droppedTurns' | 'history'>> {
+    try {
+      if (!this.token) throw new Error('unconfigured');
+      const response = await fetch(`${this.baseUrl}/internal/runtime/context/preview`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${this.token}` },
+        body: JSON.stringify(input), signal: AbortSignal.timeout(5000),
+      });
+      if (!response.ok) throw new Error('unavailable');
+      const body = await response.json();
+      if (!isRecord(body) || !['tokenLimit', 'estimatedInputTokens', 'reservedOutputTokens', 'remainingTokens', 'droppedTurns'].every(key => Number.isSafeInteger(body[key]) && Number(body[key]) >= 0)
+        || !Array.isArray(body.history) || body.history.length % 2 || body.history.length > input.history.length
+        || !body.history.every((item: unknown, index: number) => isRecord(item) && typeof item.id === 'string' && item.role === (index % 2 ? 'assistant' : 'user') && typeof item.content === 'string')) {
+        throw new Error('invalid response');
+      }
+      return body as unknown as Awaited<ReturnType<RuntimeClientService['previewContext']>>;
+    } catch {
+      throw new ServiceUnavailableException('暂时无法读取上下文预算，请稍后刷新');
+    }
+  }
 
   async run(
     request: RuntimeRequestBody,
@@ -532,9 +598,11 @@ export class RuntimeClientService {
     const headerCode = response.headers.get('x-runtime-error-code') ?? '';
 
     let bodyMessage = '';
+    let stages: unknown;
     try {
-      const payload = (await response.json()) as { message?: string };
+      const payload = (await response.json()) as { message?: string; stages?: unknown };
       bodyMessage = payload.message ?? '';
+      stages = payload.stages;
     } catch {
       // body 不是 JSON 就算了
     }
@@ -550,6 +618,7 @@ export class RuntimeClientService {
       .replaceAll(this.token, '[REDACTED]');
 
     return new RuntimeCallError(code, message, {
+      stages,
       kind: headerCode ? 'runtime' : 'http',
       httpStatus: response.status,
     });

@@ -522,11 +522,14 @@
 }
 
 .identity-id-value {
+  min-width: 0;
   max-width: 320px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+.identity-id-label { flex: none; margin-right: 6px; font-family: var(--font-sans, inherit); font-size: 12px; }
 
 /* Bio：单行简介，空状态给一句占位 */
 .identity-bio {
@@ -553,13 +556,22 @@
 
 .identity-bio-edit {
   display: grid;
-  gap: 10px;
-  justify-items: center;
+  gap: 5px;
   width: 100%;
   max-width: 360px;
 }
 
+.identity-bio-field { display: flex; align-items: center; gap: 6px; min-width: 0; padding: 4px 6px 4px 10px; border: 1px solid var(--line-strong); border-radius: 8px; background: var(--surface-raised); }
+.identity-bio-field:focus-within { border-color: var(--violet-400); box-shadow: 0 0 0 2px var(--focus-ring); }
+.identity-bio-field .profile-input { flex: 1; min-width: 0; width: 100%; padding: 4px 0; border: 0; border-radius: 0; background: transparent; box-shadow: none; font-size: 14px; }
+.identity-bio-field .profile-input:focus { outline: none; box-shadow: none; }
+.identity-bio-actions { display: flex; flex: none; gap: 2px; }
+.identity-bio-actions .identity-icon-btn { width: 30px; height: 30px; opacity: 1; }
+.identity-bio-actions .identity-bio-save { color: var(--violet-600); }
+.identity-bio-actions .identity-icon-btn:disabled { opacity: .4; cursor: not-allowed; }
+
 .identity-bio-count {
+  justify-self: end;
   color: var(--ink-400);
   font-family: var(--font-mono);
   font-size: 11px;

@@ -273,8 +273,11 @@ export class AgentsService {
     modelConfigId: string,
   ): Promise<RuntimeAgentConfig> {
     const connection = await this.modelConfigs.resolveConnection(ownerId, modelConfigId);
+    const bases = config.knowledgeBaseIds.length ? await this.knowledgeCatalog.findByIds(config.knowledgeBaseIds) : [];
+    const knowledgeBases = bases.filter(base => base.workspaceId === ownerId && base.status === 'ACTIVE').map(base => ({ id: base.id, name: base.name }));
     return {
       ...config,
+      ...(knowledgeBases.length ? { knowledgeBases } : {}),
       model: connection.model,
       connection: {
         protocol: connection.protocol,

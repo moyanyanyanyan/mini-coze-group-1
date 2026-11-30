@@ -17,9 +17,9 @@ export class KnowledgeRetrievalController {
 
     const allowedIds = await this.access.allowedIds(input.actorId, input.agentId, input.knowledgeBaseIds);
     const data = allowedIds.length
-      ? await this.retrieval.searchAuthorized(allowedIds, input.query, input.topK)
+      ? await this.retrieval.searchAuthorized(allowedIds, input.query, input.topK, { ownerId: input.actorId, agentId: input.agentId, runId: input.runId, source: 'chat' })
       : { status: 'NO_HIT' as const, hits: [] };
-    return { code: 200, message: 'ok', data };
+    return { code: 200, message: 'ok', data: input.includeImages ? { ...data, hits: await this.retrieval.attachImages(data.hits, allowedIds) } : data };
   }
 
   // 工作流知识库检索节点专用：按运行者 workspace 授权，不要求 Agent 绑定。
@@ -30,7 +30,7 @@ export class KnowledgeRetrievalController {
     if (!token || !sameToken(authorization, `Bearer ${token}`)) {throw new UnauthorizedException('内部服务凭证无效');}
 
     const allowedIds = await this.access.workflowAllowedIds(input.actorId, input.workspaceId, input.knowledgeBaseIds);
-    const data = await this.retrieval.searchAuthorized(allowedIds, input.query, input.topK, input.minScore);
+    const data = await this.retrieval.searchAuthorized(allowedIds, input.query, input.topK, undefined, input.minScore);
     return { code: 200, message: 'ok', data };
   }
 }

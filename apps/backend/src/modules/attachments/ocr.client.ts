@@ -1,54 +1,22 @@
 import { Injectable } from '@nestjs/common';
+import { OcrWorkerClient, OcrWorkerError } from '../../integrations/ocr-worker.client';
 import { AttachmentError } from './attachment.types';
 
-/**
- * 调用 Agent 的 OCR 端点。
- * Agent 未配置/不可达/模型未安装都归为 OCR_UNAVAILABLE，
- * 这样上传接口仍然返回 202 + FAILED，前端能看到明确原因而不是 500。
- */
+/** 附件与知识库复用同一 OCR Worker，避免依赖两套模型环境和凭证。 */
 @Injectable()
 export class OcrClient {
+  constructor(private readonly worker: OcrWorkerClient) {}
+
   async recognize(bytes: Uint8Array, mimeType: string): Promise<string> {
-    const serviceUrl = process.env.AGENT_SERVICE_URL;
-    const token = process.env.INTERNAL_SERVICE_TOKEN;
-    if (!serviceUrl || !token) {
-      throw new AttachmentError('OCR_UNAVAILABLE', 'OCR 服务未配置');
-    }
-
-    const body = bytes.buffer.slice(
-      bytes.byteOffset,
-      bytes.byteOffset + bytes.byteLength,
-    ) as ArrayBuffer;
-
-    let response: Response;
+    const mime = mimeType === 'image/jpg' ? 'image/jpeg' : mimeType;
+    const extension = mime === 'image/png' ? 'png' : mime === 'image/webp' ? 'webp' : mime === 'image/jpeg' ? 'jpg' : null;
+    if (!extension) throw new AttachmentError('UNSUPPORTED_FILE', 'OCR 不支持此图片格式');
     try {
-      response = await fetch(new URL('/internal/knowledge/ocr', serviceUrl), {
-        method: 'POST',
-        headers: {
-          'Content-Type': mimeType || 'application/octet-stream',
-          Authorization: `Bearer ${token}`,
-        },
-        body,
-        signal: AbortSignal.timeout(60_000),
-      });
-    } catch {
-      throw new AttachmentError('OCR_UNAVAILABLE', 'OCR 服务不可用');
+      const result = await this.worker.recognizeImage(Buffer.from(bytes), `image.${extension}`, mime);
+      return result.pages[0].text;
+    } catch (error) {
+      if (error instanceof OcrWorkerError) throw new AttachmentError(`OCR_${error.code}`, error.message);
+      throw error;
     }
-
-    if (!response.ok) {
-      throw new AttachmentError('OCR_UNAVAILABLE', 'OCR 服务不可用');
-    }
-
-    let payload: unknown;
-    try {
-      payload = await response.json();
-    } catch {
-      throw new AttachmentError('OCR_UNAVAILABLE', 'OCR 服务返回格式无效');
-    }
-    const text = (payload as { text?: unknown } | null)?.text;
-    if (typeof text !== 'string') {
-      throw new AttachmentError('OCR_UNAVAILABLE', 'OCR 服务返回格式无效');
-    }
-    return text;
   }
 }

@@ -5,11 +5,6 @@
   color: var(--ink-900);
 }
 
-.agent-builder {
-  background:
-    radial-gradient(circle at 82% 4%, rgba(114,88,214,.07), transparent 24rem),
-    radial-gradient(circle at 7% 36%, rgba(95,201,195,.055), transparent 20rem);
-}
 .ab-list-eyebrow {
   display: block;
   margin-bottom: 7px;
@@ -336,6 +331,22 @@
   overflow: hidden;
 }
 
+/* 隐藏滚动条，保留滚轮、触控与键盘滚动。 */
+.workspace-content:has(.agent-builder),
+.ab-modal-create {
+  scrollbar-width: none;
+}
+
+.workspace-content:has(.agent-builder)::-webkit-scrollbar,
+.ab-modal-create::-webkit-scrollbar {
+  display: none;
+}
+
+.ab-modal-create {
+  max-height: calc(100dvh - 48px);
+  overflow-y: auto;
+}
+
 .ab-modal-header {
   display: flex;
   align-items: center;
@@ -489,20 +500,6 @@
   padding: 20px 12px;
 }
 
-.ab-chat-empty-avatar {
-  width: 40px;
-  height: 40px;
-  margin: 0 auto 12px;
-  border-radius: 50%;
-  background: var(--violet-500);
-  color: #fff;
-  font-size: 16px;
-  font-weight: 620;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-
 .ab-chat-empty-text {
   font-size: 14px;
   color: var(--ink-700);
@@ -523,21 +520,6 @@
 
 .ab-chat-row--user {
   flex-direction: row-reverse;
-}
-
-.ab-chat-avatar {
-  flex-shrink: 0;
-  width: 28px;
-  height: 28px;
-  border-radius: 50%;
-  background: var(--violet-500);
-  color: #fff;
-  font-size: 12px;
-  font-weight: 620;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  margin-top: 2px;
 }
 
 .ab-chat-bubble {
@@ -717,8 +699,8 @@
 }
 
 .ab-versions-error {
-  color: #b91c1c;
-  background: #fee2e2;
+  color: var(--danger-700);
+  background: var(--danger-100);
   border-radius: 6px;
   padding: 8px 12px;
 }
@@ -961,7 +943,7 @@ select.ab-input {
   padding: 0 12px;
   border: 1px solid var(--line);
   border-radius: 8px;
-  background: rgba(255, 255, 255, 0.6);
+  background: var(--hover-bg);
   color: var(--ink-900);
   font-size: 13px;
   text-align: left;
@@ -1263,8 +1245,8 @@ select.ab-input {
 }
 
 .ab-input.ab-input-error {
-  border-color: #dc2626;
-  background: #fef2f2;
+  border-color: var(--danger-600);
+  background: var(--danger-100);
 }
 
 /* ========== Detail actions ========== */

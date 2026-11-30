@@ -17,7 +17,7 @@ function props(): KnowledgeViewProps {
       deletingBase: false, updatingBaseStatus: false, canCreate: false },
     documentState: { activeTab: 'documents', documents: [document], documentError: '', documentLoading: false,
       documentSaving: false, deletingDocumentId: null, addingDocument: false, sourceMode: 'text',
-      documentTitle: '', documentText: '', selectedDocumentId: document.id, selectedDocument: document,
+      documentTitle: '', documentText: '', documentFileName: null, selectedDocumentId: document.id, selectedDocument: document,
       documentDrawerOpen: false, readyDocuments: [document], hasProcessing: false },
     documentContentState: {
       content: '第一段识别内容', loading: false, error: '',
@@ -25,6 +25,7 @@ function props(): KnowledgeViewProps {
     },
     searchState: { query: '', searchResult: null, contentByDocumentId: {}, searching: false, searchError: '', canSearch: false },
     confirmation: <span>确认弹窗插槽</span>, fileInputRef: createRef<HTMLInputElement>(),
+    getOriginalFileUrl: (id) => `/api/documents/${id}/file?workspaceId=owner`,
     onBackToCenter: noop,
     editDialogOpen: false, editName: '', editDescription: '', editSaving: false,
     onEditNameChange: noop, onEditDescriptionChange: noop, onEditSubmit: noop, onCloseEditDialog: noop,
@@ -42,6 +43,61 @@ function props(): KnowledgeViewProps {
 }
 
 describe('knowledge view', () => {
+  it('shows the actual visual hit and its page rather than merging it into text offsets', () => {
+    const input = props();
+    input.documentState.activeTab = 'search';
+    input.getVisualFileUrl = id => `/api/knowledge-chunks/${id}/image?workspaceId=owner`;
+    input.searchState.searchResult = { status: 'HIT', hits: [{ chunkId: 'picture', knowledgeBaseId: 'base-1', documentId: 'document-1', documentTitle: '图文资料', content: '图片相关原文', startOffset: 0, endOffset: 0, sourceRanges: null, score: 0.8, visual: { mimeType: 'image/png', location: { pageNumber: 2 } } }] };
+    const html = renderToStaticMarkup(<KnowledgeView {...input} />);
+    expect(html).toContain('图片语义命中');
+    expect(html).toContain('/api/knowledge-chunks/picture/image?workspaceId=owner');
+    expect(html).toContain('第 2 页');
+  });
+  it.each(['CSV', 'HTML', 'JSON', 'DOCX', 'PDF', 'IMAGE'] as const)('offers the original %s file separately from recognized content', (sourceType) => {
+    const input = props();
+    input.documentState.documentDrawerOpen = true;
+    input.documentState.selectedDocument = { ...document, sourceType, originalFileName: '原始资料.csv' };
+    const html = renderToStaticMarkup(<KnowledgeView {...input} />);
+    expect(html).toContain('原始文件');
+    expect(html).toContain('原始资料.csv');
+    expect(html).toContain('href="/api/documents/document-1/file?workspaceId=owner" download=""');
+    expect(html).toContain('下载原文件');
+    expect(html).toContain('第一段识别内容');
+    if (sourceType === 'PDF' || sourceType === 'IMAGE') {
+      expect(html).toContain('href="/api/documents/document-1/file?workspaceId=owner&amp;inline=1" target="_blank"');
+      expect(html).toContain('查看原文件');
+    } else {
+      expect(html).not.toContain('查看原文件');
+    }
+  });
+
+  it('keeps the original text downloadable when recognition fails', () => {
+    const input = props();
+    input.documentState.documentDrawerOpen = true;
+    input.documentState.selectedDocument = { ...document, status: 'FAILED' };
+    const html = renderToStaticMarkup(<KnowledgeView {...input} />);
+    expect(html).toContain('测试文档.txt');
+    expect(html).toContain('录入时的原始文本');
+    expect(html).toContain('下载原文件');
+  });
+
+  it('shows a compact file action and changes it to reselect after choosing a file', () => {
+    const input = props();
+    input.documentState.addingDocument = true;
+    input.documentState.sourceMode = 'file';
+    const emptyHtml = renderToStaticMarkup(<KnowledgeView {...input} />);
+    expect(emptyHtml).toContain('尚未选择文件');
+    expect(emptyHtml).toContain('>选择文件</button>');
+    expect(emptyHtml).toContain('<button type="submit" disabled="">提交资料</button>');
+
+    input.documentState.documentFileName = '报销规则.txt';
+    const selectedHtml = renderToStaticMarkup(<KnowledgeView {...input} />);
+    expect(selectedHtml).toContain('>重新选择</button>');
+    expect(selectedHtml).toContain('已选择：报销规则.txt');
+    expect(selectedHtml).toContain('<button type="submit">提交资料</button>');
+    expect(selectedHtml).not.toContain('尚未选择文件');
+  });
+
   it('offers PDF upload and displays its extracted text through the existing drawer', () => {
     const input = props();
     input.documentState.addingDocument = true;
@@ -51,7 +107,7 @@ describe('knowledge view', () => {
     input.documentState.selectedDocument = input.documentState.documents[0];
     input.documentContentState.content = 'Extracted PDF text';
     const html = renderToStaticMarkup(<KnowledgeView {...input} />);
-    expect(html).toContain('accept=".txt,.json,.md,.markdown,.html,.htm,.pdf,.docx,.pptx,.png,.jpg,.jpeg"');
+    expect(html).toContain('accept=".txt,.json,.md,.markdown,.html,.htm,.pdf,.docx,.pptx,.png,.jpg,.jpeg,.xlsx,.csv,.webp"');
     expect(html).toContain('PDF 最多 64 MiB');
     expect(html).toContain('<td>PDF</td>');
     expect(html).toContain('Extracted PDF text');
@@ -92,6 +148,20 @@ describe('knowledge view', () => {
     input.documentState.documents = [{ ...document, sourceType: 'IMAGE', originalFileName: 'scan.png', status: 'FAILED', error: { message: '图片中没有识别到有效文本' } }];
     const html = renderToStaticMarkup(<KnowledgeView {...input} />);
     expect(html).toContain('图片文字识别失败，请检查图片清晰度后重试。');
+  });
+
+  it.each([
+    ['OCR Worker 内部凭证未配置', 'OCR 服务配置不完整'],
+    ['OCR Worker 无法连接', 'OCR 服务不可用'],
+    ['OCR Worker 内部认证失败', 'OCR 服务认证失败'],
+    ['OCR Worker 当前任务已满', 'OCR 服务繁忙'],
+    ['Excel 文件无法解析', 'Excel 文件无法解析，请检查文件格式、兼容性或是否加密后重试。'],
+  ])('区分服务配置与文件错误：%s', (message, expected) => {
+    const input = props();
+    input.documentState.documents = [{ ...document, status: 'FAILED', error: { message } }];
+    const html = renderToStaticMarkup(<KnowledgeView {...input} />);
+    expect(html).toContain(expected);
+    expect(html).not.toContain('检查图片清晰度');
   });
 
   it('shows a useful message for an unreadable PDF', () => {

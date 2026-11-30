@@ -1,5 +1,6 @@
 import {
   Controller,
+  Logger,
   Get,
   Post,
   Body,
@@ -9,6 +10,10 @@ import {
 } from '@nestjs/common';
 import type { Request, Response } from 'express';
 import { PluginsService } from './plugins.service';
+import { PrismaService } from '../../prisma/prisma.service';
+import { OperationTelemetryService } from '../operations/collection/telemetry.service';
+import { ConfigService } from '@nestjs/config';
+import { sanitizeObservation } from '../operations/collection/runtime-collector.service';
 import type {
   ApiResponse,
   PluginToolDefinition,
@@ -24,7 +29,8 @@ import type {
  */
 @Controller('tools')
 export class ToolsController {
-  constructor(private readonly pluginsService: PluginsService) {}
+  private readonly logger = new Logger(ToolsController.name);
+  constructor(private readonly pluginsService: PluginsService, private readonly prisma: PrismaService, private readonly telemetry: OperationTelemetryService, private readonly config: ConfigService) {}
 
   @Get()
   listTools(
@@ -44,8 +50,32 @@ export class ToolsController {
     @Req() req: Request,
     @Res() res: Response,
   ): Promise<void> {
+    const startedAt = new Date();
     const serviceToken = (req.headers['x-plugin-service-token'] as string | undefined) ?? null;
     const result = await this.pluginsService.executeTool(body, serviceToken ?? undefined);
+    const durationMs = Date.now() - startedAt.getTime();
+    try {
+      const expected = this.config.get<string>('PLUGINS_SERVICE_TOKEN');
+      if (expected && serviceToken === expected && result.code !== 401 && body && typeof body === 'object') {
+        const input = body as Record<string, unknown>;
+        if (typeof input.actorId === 'string' && typeof input.agentId === 'string' && typeof input.toolName === 'string' && input.toolName.trim()) {
+          const workflowId = input.agentId.startsWith('workflow:') ? input.agentId.slice('workflow:'.length) : null;
+          // 工作流也会调用同一工具接口，只有核实运行归属后才能计入个人统计。
+          const agent = workflowId ? null : await this.prisma.agent.findFirst({ where: { id: input.agentId, ownerId: input.actorId }, select: { id: true } });
+          const workflow = workflowId && typeof input.runId === 'string' ? await this.prisma.workflowRun.findFirst({ where: {
+            id: input.runId, workflowId, userId: input.actorId, workflow: { creatorId: input.actorId, workspaceId: input.actorId },
+          }, select: { id: true } }) : null;
+          if (agent || workflow) {
+            const plugin = await this.prisma.plugin.findFirst({ where: { tools: { array_contains: [{ name: String(input.toolName) }] } }, select: { pluginId: true, title: true, kind: true } });
+            await this.telemetry.record({ ownerId: input.actorId, kind: 'tool', status: result.code === 200 && result.data?.status === 'succeeded' ? 'succeeded' : 'failed', startedAt,
+              agentId: agent?.id ?? null, runId: typeof input.runId === 'string' ? input.runId : null, durationMs,
+              data: { toolCallId: String(input.toolCallId), toolName: String(input.toolName), pluginId: plugin?.pluginId ?? null,
+                pluginName: plugin?.title ?? null, pluginKind: plugin?.kind ?? null, source: workflow ? 'workflow' : 'agent',
+                input: sanitizeObservation(input.arguments), result: sanitizeObservation(result.data ?? { error: { code: `HTTP_${result.code}`, message: result.message } }) } });
+          }
+        }
+      }
+    } catch { this.logger.error('工具运行记录采集失败，工具实际返回不变'); }
     res.status(result.code).json(result);
   }
 
